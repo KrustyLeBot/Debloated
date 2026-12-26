@@ -330,12 +330,32 @@
     else view.following.replaceChildren();
   }
 
+  // When the extension updates, Firefox starts the new version in the tabs that
+  // are already open while the old one keeps running there: the old one must
+  // leave, or both would draw their page.
+  const TAKEOVER = 'debloat-twitch-takeover';
+  let timer = null;
+  let stopped = false;
+
+  function stop() {
+    stopped = true;
+    clearInterval(timer);
+    removeView();
+    window.removeEventListener('keydown', blockClipShortcut, true);
+  }
+
+  document.dispatchEvent(new Event(TAKEOVER));
+  document.addEventListener(TAKEOVER, stop, { once: true });
+  for (const leftover of document.querySelectorAll('#debloat-streamer, #debloat-page')) leftover.remove();
+
   // Alt+X opens the clip editor even when its button is hidden.
-  window.addEventListener('keydown', (event) => {
+  function blockClipShortcut(event) {
     if (options.clips && event.altKey && event.code === 'KeyX') event.stopImmediatePropagation();
-  }, true);
+  }
+  window.addEventListener('keydown', blockClipShortcut, true);
 
   browser.storage.onChanged.addListener((changes) => {
+    if (stopped) return;
     for (const [key, { newValue }] of Object.entries(changes)) {
       if (key in DEBLOAT_DEFAULTS) options[key] = newValue ?? DEBLOAT_DEFAULTS[key];
     }
@@ -345,8 +365,9 @@
 
   publish(parsePage(location.pathname)); // Defaults first, so that nothing flashes.
   browser.storage.local.get(DEBLOAT_DEFAULTS).then((stored) => {
+    if (stopped) return;
     options = stored;
     tick();
-    setInterval(tick, 500);
+    timer = setInterval(tick, 500);
   });
 })();
