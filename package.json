@@ -1,0 +1,13 @@
+{
+  "name": "twoins",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "lint": "web-ext lint --source-dir dist --self-hosted --warnings-as-errors",
+    "start": "web-ext run --source-dir dist --start-url https://www.twitch.tv",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "web-ext": "10.10.0"
+  }
+}

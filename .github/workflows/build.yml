@@ -1,0 +1,65 @@
+name: Build extension
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Read by web-ext. Created at https://addons.mozilla.org/developers/addon/api/key/
+      WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+      WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+      # Mozilla refuses to sign the same version twice, so a re-run gets its own.
+      - name: Choose version
+        run: |
+          version="1.0.$GITHUB_RUN_NUMBER"
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then version="$version.$GITHUB_RUN_ATTEMPT"; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: npm run build
+      - run: npm run lint
+
+      - name: Package without signature
+        if: env.WEB_EXT_API_KEY == ''
+        run: |
+          echo "::warning::AMO_JWT_ISSUER / AMO_JWT_SECRET are not set: unsigned build, no release."
+          npx web-ext build --source-dir dist --artifacts-dir out
+      - uses: actions/upload-artifact@v7
+        if: env.WEB_EXT_API_KEY == ''
+        with:
+          name: twoins-unsigned
+          path: out/*.zip
+
+      - name: Sign with Mozilla
+        if: env.WEB_EXT_API_KEY != ''
+        run: |
+          npx web-ext sign --channel unlisted --source-dir dist --artifacts-dir out
+          mv out/*.xpi out/twoins.xpi
+          node scripts/updates.mjs out/twoins.xpi out/updates.json
+      - name: Publish release
+        if: env.WEB_EXT_API_KEY != ''
+        run: |
+          gh release create "v$VERSION" out/twoins.xpi out/updates.json \
+            --target "$GITHUB_SHA" --latest --title "Twoins $VERSION" --generate-notes

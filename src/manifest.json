@@ -1,0 +1,28 @@
+{
+  "manifest_version": 2,
+  "name": "Twoins",
+  "version": "1.0.0",
+  "description": "Twitch, en moins : plus de chat, de recommandations, d'extensions ni de clips. Juste le stream et les diffusions récentes.",
+  "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.twitch.tv/*"],
+      "css": ["twoins.css"],
+      "js": ["lib.js", "options.js", "content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "browser_action": {
+    "default_title": "Twoins",
+    "default_icon": "icons/icon.svg",
+    "default_popup": "popup.html"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "twoins@krustylebot",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  }
+}
