@@ -1,4 +1,4 @@
-// Hiding is done by debloat-twitch.css; this script publishes which rules are
+// Hiding is done by debloated-twitch.css; this script publishes which rules are
 // active on <html> and adds what Twitch lacks: the streamer in the top bar, then
 // the recent broadcasts and the followed channels below the video.
 (() => {
@@ -33,7 +33,8 @@
       stream { title viewersCount previewImageURL(width: 640, height: 360) game { displayName } } } }`,
   };
 
-  let options = { ...DEBLOAT_DEFAULTS };
+  let settings = { ...DEBLOAT_DEFAULTS };
+  let options = settings; // What applies now: nothing when the extension is switched off.
   let pageKey = null;
   let view = null; // Our elements for the current page: { header, body, broadcasts, following }.
   let followed = { key: '', at: 0, users: [] };
@@ -156,7 +157,7 @@
     try {
       setLive(header, (await query('live', { login })).user);
     } catch (error) {
-      console.warn('[Debloat Twitch]', error);
+      console.warn('[Debloated Twitch]', error);
     }
   }
 
@@ -221,7 +222,7 @@
         return Object.fromEntries(user.videos.edges
           .map(({ node }) => [node.id, node.self?.viewingHistory?.position]));
       } catch (error) {
-        console.warn('[Debloat Twitch]', error);
+        console.warn('[Debloated Twitch]', error);
       }
     }
     try {
@@ -345,7 +346,7 @@
         .sort((a, b) => (b.stream?.viewersCount ?? -1) - (a.stream?.viewersCount ?? -1));
       renderFollowed();
     } catch (error) {
-      console.warn('[Debloat Twitch]', error); // Tried again at the next refresh.
+      console.warn('[Debloated Twitch]', error); // Tried again at the next refresh.
     }
   }
 
@@ -399,9 +400,27 @@
     }
   }
 
+  // --- On/off switch, in Twitch's top bar ---
+
+  const powerSwitch = el('button', '', el('span'));
+  powerSwitch.id = 'debloat-switch';
+  powerSwitch.type = 'button';
+  powerSwitch.setAttribute('role', 'switch');
+  powerSwitch.setAttribute('aria-label', 'Debloated Twitch');
+  powerSwitch.addEventListener('click', () => browser.storage.local.set({ enabled: !settings.enabled }));
+
+  function applySettings() {
+    options = settings.enabled
+      ? settings
+      : Object.fromEntries(Object.keys(settings).map((key) => [key, false]));
+    powerSwitch.setAttribute('aria-checked', settings.enabled);
+    powerSwitch.title = `Debloated Twitch : ${settings.enabled ? 'activé' : 'désactivé'}`;
+  }
+
   // Twitch changes page without reloading and rebuilds its DOM at will, so
   // compare the page with what we want at a slow, cheap pace.
   function tick() {
+    keepLast(document.querySelector('.top-nav__menu > div:last-child'), powerSwitch);
     if (options.home && location.pathname === '/') {
       // Twitch's own link, when it is there, avoids reloading the page.
       const native = document.querySelector('.top-nav a[href="/directory/following"]');
@@ -439,7 +458,7 @@
   // When the extension updates, Firefox starts the new version in the tabs that
   // are already open while the old one keeps running there: the old one must
   // leave, or both would draw their page.
-  const TAKEOVER = 'debloat-twitch-takeover';
+  const TAKEOVER = 'debloated-twitch-takeover';
   let timer = null;
   let stopped = false;
 
@@ -447,12 +466,13 @@
     stopped = true;
     clearInterval(timer);
     removeView();
+    powerSwitch.remove();
     window.removeEventListener('keydown', blockClipShortcut, true);
   }
 
   document.dispatchEvent(new Event(TAKEOVER));
   document.addEventListener(TAKEOVER, stop, { once: true });
-  for (const leftover of document.querySelectorAll('#debloat-streamer, #debloat-page')) leftover.remove();
+  for (const leftover of document.querySelectorAll('#debloat-streamer, #debloat-page, #debloat-switch')) leftover.remove();
 
   // Alt+X opens the clip editor even when its button is hidden.
   function blockClipShortcut(event) {
@@ -463,8 +483,9 @@
   browser.storage.onChanged.addListener((changes) => {
     if (stopped) return;
     for (const [key, { newValue }] of Object.entries(changes)) {
-      if (key in DEBLOAT_DEFAULTS) options[key] = newValue ?? DEBLOAT_DEFAULTS[key];
+      if (key in DEBLOAT_DEFAULTS) settings[key] = newValue ?? DEBLOAT_DEFAULTS[key];
     }
+    applySettings();
     if (options.following || view?.live) renderFollowed();
     tick();
   });
@@ -472,7 +493,8 @@
   publish(parsePage(location.pathname)); // Defaults first, so that nothing flashes.
   browser.storage.local.get(DEBLOAT_DEFAULTS).then((stored) => {
     if (stopped) return;
-    options = stored;
+    settings = stored;
+    applySettings();
     tick();
     timer = setInterval(tick, 500);
   });

@@ -12,7 +12,7 @@ writeFileSync(output, `${JSON.stringify({
     [gecko.id]: {
       updates: [{
         version,
-        update_link: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/v${version}/debloat-twitch.xpi`,
+        update_link: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/v${version}/debloated-twitch.xpi`,
         update_hash: `sha256:${hash}`,
         applications: { gecko: { strict_min_version: gecko.strict_min_version } },
       }],

@@ -72,6 +72,32 @@
   border-radius: 0 18px 18px 0 !important;
 }
 
+/* --- On/off switch: stays visible in the hidden end of the top bar --- */
+#debloat-switch {
+  visibility: visible;
+  flex: none;
+  align-self: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 22px;
+  margin: 0 14px 0 8px;
+  padding: 3px;
+  border-radius: 11px;
+  background: #53535f;
+  cursor: pointer;
+  transition: background .15s;
+}
+#debloat-switch span {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .15s;
+}
+#debloat-switch[aria-checked="true"] { background: #9147ff; }
+#debloat-switch[aria-checked="true"] span { transform: translateX(18px); }
+
 /* --- Our colours: the streamer's own one, made readable for text --- */
 #debloat-streamer,
 #debloat-page {

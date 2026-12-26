@@ -1,5 +1,5 @@
 {
-  "name": "debloat-twitch",
+  "name": "debloated-twitch",
   "private": true,
   "scripts": {
     "build": "node scripts/build.mjs",

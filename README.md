@@ -1,4 +1,4 @@
-# Debloat Twitch
+# Debloated Twitch
 
 Twitch reduced to the essentials. A small Firefox extension that:
 
@@ -10,14 +10,15 @@ Twitch reduced to the essentials. A small Firefox extension that:
   resume, then the followed channels that are offline;
 - hides the chat, the Twitch extensions drawn over the video and the clip features.
 
-Each point is a switch in the extension's toolbar popup. The
+A switch at the right of Twitch's top bar turns everything off and back on.
+Each point is also a switch in the extension's toolbar popup. The
 watch progress is read from your Twitch account with the session already open in
 the browser, and sent nowhere but Twitch. The extension never touches the video
 stream, so it can run next to an ad blocker.
 
 ## Install and updates
 
-Open `debloat-twitch.xpi` from the latest release in Firefox (142 or newer). Firefox then
+Open `debloated-twitch.xpi` from the latest release in Firefox (142 or newer). Firefox then
 checks the release's `updates.json` about once a day and updates by itself.
 The repository must stay public and keep its name: installed copies look for
 updates at the address they were built with.
@@ -37,6 +38,6 @@ Without the secrets, CI only produces an unsigned package.
 `npm install`, then `npm run build && npm start` opens Firefox with the extension.
 `npm test` runs the unit tests and `npm run lint` checks the built extension.
 
-- `src/debloat-twitch.css`: what is hidden. Fix selectors here when Twitch changes its site.
+- `src/debloated-twitch.css`: what is hidden. Fix selectors here when Twitch changes its site.
 - `src/content.js`: the streamer block, recent broadcasts and followed channels.
 - `src/options.js`: the list of switches.

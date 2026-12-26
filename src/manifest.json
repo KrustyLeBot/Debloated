@@ -1,6 +1,6 @@
 {
   "manifest_version": 2,
-  "name": "Debloat Twitch",
+  "name": "Debloated Twitch",
   "version": "1.0.0",
   "description": "Twitch réduit à l'essentiel : un streamer, sa vidéo, ses diffusions récentes et tes chaînes suivies.",
   "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
@@ -8,19 +8,19 @@
   "content_scripts": [
     {
       "matches": ["https://www.twitch.tv/*"],
-      "css": ["debloat-twitch.css"],
+      "css": ["debloated-twitch.css"],
       "js": ["lib.js", "options.js", "content.js"],
       "run_at": "document_start"
     }
   ],
   "browser_action": {
-    "default_title": "Debloat Twitch",
+    "default_title": "Debloated Twitch",
     "default_icon": "icons/icon.svg",
     "default_popup": "popup.html"
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "debloat-twitch@krustylebot",
+      "id": "debloated-twitch@krustylebot",
       "strict_min_version": "142.0",
       "data_collection_permissions": { "required": ["none"] }
     }

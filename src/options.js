@@ -1,6 +1,7 @@
-// Every feature is a switch. The key is also the token that debloat-twitch.css
+// Every feature is a switch. The key is also the token that debloated-twitch.css
 // looks for in <html data-debloat="...">. All switches are on by default.
 const DEBLOAT_OPTIONS = [
+  { key: 'enabled', label: 'Extension activée' },
   { key: 'topbar', label: 'Barre du haut : seulement la recherche' },
   { key: 'page', label: 'Page épurée : le streamer, sa vidéo, ses diffusions récentes' },
   { key: 'following', label: 'Chaînes suivies en bas de page, sans colonne de gauche' },
