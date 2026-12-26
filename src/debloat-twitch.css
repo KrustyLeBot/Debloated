@@ -1,0 +1,207 @@
+/* Selectors avoid Twitch's generated class names (sc-..., random letters) and
+   visible text: they rely on semantic classes and data attributes only. */
+
+/* --- Top bar: logo, our streamer block and the search box --- */
+[data-debloat~="topbar"] .top-nav__menu > div:first-child > :not([data-a-target="home-link"], #debloat-streamer) {
+  display: none !important;
+}
+/* Not display: none, to keep the search box centred. */
+[data-debloat~="topbar"] .top-nav__menu > div:has(.top-nav__search-container) ~ div {
+  visibility: hidden !important;
+}
+
+/* --- Left column: replaced by our list below the video --- */
+[data-debloat~="following"] .side-nav {
+  display: none !important;
+}
+
+/* --- Chat: hide it and give its width back to the page --- */
+[data-debloat~="chat"] .right-column,
+[data-debloat~="chat"] .channel-root [role="tablist"] li:has([data-a-target="channel-home-tab-Chat"]) {
+  display: none !important;
+}
+[data-debloat~="chat"] .channel-root__player--with-chat,
+[data-debloat~="chat"] .channel-root__info--with-chat .channel-info-content,
+[data-debloat~="chat"] .channel-root--watch-chat + .persistent-player,
+[data-debloat~="chat"] .channel-root--hold-chat + .persistent-player,
+[data-debloat~="chat"] .persistent-player--theatre {
+  width: 100% !important;
+}
+
+/* --- Twitch extensions drawn over the video --- */
+[data-debloat~="extensions"] .video-player [class*="extensions-"],
+[data-debloat~="extensions"] .video-player .extension-view__iframe {
+  display: none !important;
+}
+
+/* --- Clips --- */
+[data-debloat~="clips"] .video-player button[aria-label*="clip" i],
+[data-debloat~="clips"] .video-player [data-a-target="player-clip-button"],
+[data-debloat~="clips"] .channel-root [role="tablist"] li:has(a[href$="/clips"]) {
+  display: none !important;
+}
+
+/* --- Channel and video pages: nothing of Twitch's below the video --- */
+[data-debloat~="page"]:is([data-debloat-page="channel"], [data-debloat-page="video"]) .channel-info-content > :not(#debloat-page),
+[data-debloat~="page"] .home-carousel-info {
+  display: none !important;
+}
+
+/* --- Our streamer block, in the top bar --- */
+#debloat-streamer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-base, #efeff1);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#debloat-streamer .debloat-pill {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--color-background-alt-2, #26262c);
+}
+#debloat-streamer .debloat-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 3px;
+  color: inherit;
+  text-decoration: none;
+}
+#debloat-streamer .debloat-name img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+#debloat-streamer .debloat-subscribe {
+  align-self: stretch;
+  padding: 0 14px;
+  background: #9147ff;
+  color: #fff;
+  line-height: 36px;
+  text-decoration: none;
+}
+#debloat-streamer .debloat-subscribe:hover { background: #772ce8; }
+#debloat-streamer .debloat-follow:not([hidden]) {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: var(--color-background-alt-2, #26262c);
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* --- Our page, below the video --- */
+#debloat-page {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 20px 30px 40px;
+  color: var(--color-text-base, #efeff1);
+}
+#debloat-page section + section:not(:empty) { margin-top: 36px; }
+#debloat-page .debloat-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+#debloat-page h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+#debloat-page .debloat-heading a,
+#debloat-page .debloat-retry {
+  color: var(--color-text-link, #bf94ff);
+  font-size: 13px;
+}
+#debloat-page .debloat-retry {
+  text-decoration: underline;
+  cursor: pointer;
+}
+#debloat-page .debloat-details {
+  color: var(--color-text-alt-2, #adadb8);
+  font-size: 13px;
+}
+#debloat-page .debloat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px 12px;
+}
+#debloat-page .debloat-live { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+#debloat-page .debloat-card {
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+#debloat-page .debloat-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--color-background-alt-2, #26262c);
+}
+#debloat-page .debloat-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#debloat-page .debloat-card:hover .debloat-thumb,
+#debloat-page .debloat-card:focus-visible .debloat-thumb {
+  outline: 2px solid var(--color-text-link, #bf94ff);
+}
+#debloat-page .debloat-badge {
+  position: absolute;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  font-size: 12px;
+}
+#debloat-page .debloat-top-left { top: 8px; left: 8px; }
+#debloat-page .debloat-bottom-left { bottom: 8px; left: 8px; }
+#debloat-page .debloat-bottom-right { right: 8px; bottom: 8px; }
+#debloat-page .debloat-live .debloat-top-left {
+  background: #eb0400;
+  font-weight: 600;
+}
+#debloat-page .debloat-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#debloat-page .debloat-card:hover .debloat-title { color: var(--color-text-link, #bf94ff); }
+#debloat-page .debloat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+#debloat-page .debloat-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px 3px 3px;
+  border-radius: 16px;
+  background: var(--color-background-alt-2, #26262c);
+  color: var(--color-text-alt-2, #adadb8);
+  font-size: 13px;
+  text-decoration: none;
+}
+#debloat-page .debloat-chip:hover { color: var(--color-text-base, #efeff1); }
+#debloat-page .debloat-chip img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  filter: grayscale(1);
+}

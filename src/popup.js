@@ -1,7 +1,7 @@
 const container = document.getElementById('options');
 
-browser.storage.local.get(TWOINS_DEFAULTS).then((stored) => {
-  for (const { key, label } of TWOINS_OPTIONS) {
+browser.storage.local.get(DEBLOAT_DEFAULTS).then((stored) => {
+  for (const { key, label } of DEBLOAT_OPTIONS) {
     const row = document.createElement('label');
     const box = document.createElement('input');
     box.type = 'checkbox';

@@ -1,5 +1,5 @@
 {
-  "name": "twoins",
+  "name": "debloat-twitch",
   "private": true,
   "scripts": {
     "build": "node scripts/build.mjs",

@@ -1,128 +1,262 @@
-// Hiding is done by twoins.css; this script publishes which rules are active on
-// <html>, and adds the "Diffusions récentes" shelf below the video.
+// Hiding is done by debloat-twitch.css; this script publishes which rules are
+// active on <html> and adds what Twitch lacks: the streamer in the top bar, then
+// the recent broadcasts and the followed channels below the video.
 (() => {
-  const { parsePage, formatDuration, formatAge, formatViews } = TwoinsLib;
+  const { parsePage, formatDuration, formatAge, formatViews, formatViewers } = DebloatLib;
   const root = document.documentElement;
 
   // Public client id of the Twitch website. Requests carry no account token.
   const CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
   const MAX_VIDEOS = 12;
-  const VIDEO_FIELDS = `login displayName videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
-    edges { node { id title status publishedAt lengthSeconds viewCount
-      previewThumbnailURL(width: 640, height: 360) game { displayName } } } }`;
+  const MAX_FOLLOWED = 100; // Twitch's limit for one query.
+  const FOLLOWED_REFRESH_MS = 60000;
+
+  const STREAMER = `login displayName profileImageURL(width: 70)
+    videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
+      edges { node { id title status publishedAt lengthSeconds viewCount
+        previewThumbnailURL(width: 640, height: 360) game { displayName } } } }`;
   const QUERIES = {
-    channel: `query($key: String!) { user(login: $key) { ${VIDEO_FIELDS} } }`,
-    video: `query($key: ID!) { video(id: $key) { owner { ${VIDEO_FIELDS} } } }`,
+    channel: `query($key: String!) { user(login: $key) { ${STREAMER} } }`,
+    video: `query($key: ID!) { video(id: $key) { owner { ${STREAMER} } } }`,
+    followed: `query($logins: [String!]!) { users(logins: $logins) {
+      login displayName profileImageURL(width: 70)
+      stream { title viewersCount previewImageURL(width: 640, height: 360) game { displayName } } } }`,
   };
 
-  let options = { ...TWOINS_DEFAULTS };
+  let options = { ...DEBLOAT_DEFAULTS };
   let pageKey = null;
-  let shelf = null;
+  let view = null; // Our elements for the current page: { header, body, broadcasts, following }.
+  let followed = { key: '', at: 0, users: [] };
+  let expandClicks = 0;
 
-  function publish() {
-    const page = parsePage(location.pathname);
-    root.dataset.twoins = Object.keys(options).filter((k) => options[k]).join(' ');
-    root.dataset.twoinsPage = page ? page.type : 'other';
+  function publish(page) {
+    root.dataset.debloat = Object.keys(options).filter((k) => options[k]).join(' ');
+    root.dataset.debloatPage = page ? page.type : 'other';
   }
 
-  function el(tag, className, text) {
+  function el(tag, className, ...children) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text) node.textContent = text;
+    node.append(...children);
     return node;
   }
 
-  async function fetchVideos(page) {
+  function link(className, href, ...children) {
+    const node = el('a', className, ...children);
+    node.href = href;
+    return node;
+  }
+
+  function image(src) {
+    const node = el('img');
+    node.src = src;
+    node.alt = '';
+    node.loading = 'lazy';
+    node.addEventListener('error', () => node.remove());
+    return node;
+  }
+
+  async function query(name, variables) {
     const response = await fetch('https://gql.twitch.tv/gql', {
       method: 'POST',
       credentials: 'omit',
       headers: { 'Client-Id': CLIENT_ID },
-      body: JSON.stringify({ query: QUERIES[page.type], variables: { key: page.login || page.id } }),
+      body: JSON.stringify({ query: QUERIES[name], variables }),
     });
-    if (!response.ok) throw new Error(`Twitch answered ${response.status}`);
+    if (!response.ok) throw new Error(`Twitch a répondu ${response.status}`);
     const { data } = await response.json();
-    const user = page.type === 'channel' ? data?.user : data?.video?.owner;
-    if (!user?.videos) throw new Error('Unexpected answer from Twitch');
-    return {
-      login: user.login,
-      videos: user.videos.edges.map((e) => e.node).filter((v) => v.id !== page.id).slice(0, MAX_VIDEOS),
-    };
+    if (!data) throw new Error('réponse de Twitch inattendue');
+    return data;
   }
 
-  function card(video) {
-    const link = el('a', 'twoins-card');
-    link.href = `/videos/${video.id}`;
-    link.title = video.title || '';
-    const thumb = el('div', 'twoins-thumb');
-    if (video.previewThumbnailURL) {
-      const img = el('img');
-      img.src = video.previewThumbnailURL;
-      img.alt = '';
-      img.loading = 'lazy';
-      img.addEventListener('error', () => img.remove());
-      thumb.append(img);
+  function card({ href, thumbnail, badges, title, details }) {
+    const thumb = el('div', 'debloat-thumb');
+    if (thumbnail) thumb.append(image(thumbnail));
+    for (const [position, text] of Object.entries(badges)) {
+      thumb.append(el('span', `debloat-badge debloat-${position}`, text));
     }
-    thumb.append(
-      el('span', 'twoins-badge twoins-duration', formatDuration(video.lengthSeconds || 0)),
-      el('span', 'twoins-badge twoins-views', formatViews(video.viewCount || 0)),
-      el('span', 'twoins-badge twoins-age', video.status === 'RECORDING' ? 'en cours' : formatAge(video.publishedAt)),
-    );
-    link.append(thumb, el('div', 'twoins-title', video.title || 'Sans titre'));
-    if (video.game) link.append(el('div', 'twoins-game', video.game.displayName));
-    return link;
+    const node = link('debloat-card', href, thumb, el('div', 'debloat-title', title));
+    if (details) node.append(el('div', 'debloat-details', details));
+    return node;
   }
 
-  async function loadShelf(page) {
-    const section = el('section');
-    section.id = 'twoins-shelf';
-    shelf = section;
-    const header = el('div', 'twoins-header');
-    header.append(el('h2', '', 'Diffusions récentes'));
-    const status = el('p', 'twoins-status', 'Chargement…');
-    section.append(header, status);
+  function videoCard(video) {
+    return card({
+      href: `/videos/${video.id}`,
+      thumbnail: video.previewThumbnailURL,
+      badges: {
+        'top-left': formatDuration(video.lengthSeconds || 0),
+        'bottom-left': formatViews(video.viewCount || 0),
+        'bottom-right': video.status === 'RECORDING' ? 'en cours' : formatAge(video.publishedAt),
+      },
+      title: video.title || 'Sans titre',
+      details: video.game?.displayName,
+    });
+  }
+
+  // --- Streamer and recent broadcasts ---
+
+  function showStreamer(header, user) {
+    const subscribe = link('debloat-subscribe', `/subs/${user.login}`, "S'abonner");
+    subscribe.target = '_blank'; // Keep the video playing.
+    const follow = el('button', 'debloat-follow', 'Suivre');
+    follow.type = 'button';
+    follow.hidden = true;
+    follow.addEventListener('click', () => nativeFollowButton()?.click());
+    header.replaceChildren(
+      el('div', 'debloat-pill',
+        link('debloat-name', `/${user.login}`, image(user.profileImageURL), user.displayName),
+        subscribe),
+      follow,
+    );
+  }
+
+  // Twitch only renders this button on channels that are not followed yet.
+  function nativeFollowButton() {
+    return document.querySelector('.channel-info-content [data-a-target="follow-button"]');
+  }
+
+  async function loadStreamer(page, { header, broadcasts }) {
+    const title = el('div', 'debloat-heading', el('h2', '', 'Diffusions récentes'));
+    const status = el('p', 'debloat-details', 'Chargement…');
+    broadcasts.replaceChildren(title, status);
     try {
-      const { login, videos } = await fetchVideos(page);
-      if (shelf !== section) return; // The user moved to another page meanwhile.
+      const data = await query(page.type, { key: page.login || page.id });
+      const user = page.type === 'channel' ? data.user : data.video?.owner;
+      if (!user) throw new Error('chaîne introuvable');
+      showStreamer(header, user);
+      const videos = (user.videos?.edges || []).map((e) => e.node)
+        .filter((v) => v.id !== page.id).slice(0, MAX_VIDEOS);
       if (videos.length) {
-        const all = el('a', '', 'Tout afficher');
-        all.href = `/${login}/videos?filter=archives&sort=time`;
-        header.append(all);
-        const grid = el('div', 'twoins-grid');
-        grid.append(...videos.map(card));
-        status.replaceWith(grid);
+        title.append(link('', `/${user.login}/videos?filter=archives&sort=time`, 'Tout afficher'));
+        status.replaceWith(el('div', 'debloat-grid', ...videos.map(videoCard)));
       } else {
         status.textContent = 'Aucune diffusion récente.';
       }
-      // Only now may the CSS hide Twitch's own shelves: if loading fails they stay.
-      root.dataset.twoinsShelf = 'ready';
     } catch (error) {
-      if (shelf !== section) return;
-      console.warn('[Twoins]', error);
-      const retry = el('button', 'twoins-retry', 'Réessayer');
+      const retry = el('button', 'debloat-retry', 'Réessayer');
       retry.type = 'button';
-      retry.addEventListener('click', () => { pageKey = null; tick(); });
-      status.textContent = 'Impossible de charger les diffusions récentes. ';
-      status.append(retry);
+      retry.addEventListener('click', () => loadStreamer(page, { header, broadcasts }));
+      status.replaceChildren(`Impossible de charger les diffusions récentes (${error.message}). `, retry);
     }
+  }
+
+  // --- Followed channels ---
+
+  // Twitch's own left column, hidden but still alive, is the list of followed
+  // channels: reading it avoids using the account's token.
+  function followedLinks() {
+    return [...document.querySelectorAll('.side-nav a[data-test-selector="followed-channel"]')];
+  }
+
+  const loginOf = (a) => new URL(a.href).pathname.split('/')[1].toLowerCase();
+
+  // Followed channels open like a click in Twitch's column: no page reload.
+  function openLikeTwitch(event) {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const target = loginOf(event.currentTarget);
+    const native = followedLinks().find((a) => loginOf(a) === target);
+    if (!native) return;
+    event.preventDefault();
+    native.click();
+    document.querySelector('.root-scrollable')?.scrollTo(0, 0);
+  }
+
+  function renderFollowed() {
+    if (!view) return;
+    const live = followed.users.filter((u) => u.stream);
+    const offline = followed.users.filter((u) => !u.stream);
+    if (!followed.users.length) {
+      view.following.replaceChildren();
+      return;
+    }
+    const cards = live.map(({ login, displayName, stream }) => card({
+      href: `/${login}`,
+      thumbnail: stream.previewImageURL,
+      badges: { 'top-left': 'LIVE', 'bottom-left': formatViewers(stream.viewersCount || 0) },
+      title: displayName,
+      details: stream.game?.displayName,
+    }));
+    const chips = offline.map((u) => link('debloat-chip', `/${u.login}`, image(u.profileImageURL), u.displayName));
+    for (const node of [...cards, ...chips]) node.addEventListener('click', openLikeTwitch);
+    view.following.replaceChildren(el('div', 'debloat-heading', el('h2', '', 'Chaînes suivies')));
+    if (cards.length) view.following.append(el('div', 'debloat-grid debloat-live', ...cards));
+    if (chips.length) view.following.append(el('div', 'debloat-chips', ...chips));
+  }
+
+  async function updateFollowed() {
+    const links = followedLinks();
+    // Unfold "Afficher plus" step by step until the whole list is there.
+    const more = links[0]?.closest('.side-nav-section')?.querySelector('[data-test-selector="ShowMore"]');
+    if (more && links.length < MAX_FOLLOWED && expandClicks < 20) {
+      expandClicks += 1;
+      more.click();
+    }
+    const logins = [...new Set(links.map(loginOf))].slice(0, MAX_FOLLOWED);
+    const key = [...logins].sort().join();
+    const stale = !document.hidden && Date.now() - followed.at > FOLLOWED_REFRESH_MS;
+    if (!key || (key === followed.key && !stale)) return;
+    followed.key = key;
+    followed.at = Date.now();
+    try {
+      const { users } = await query('followed', { logins });
+      if (followed.key !== key) return; // The list grew meanwhile.
+      const byLogin = new Map((users || []).filter(Boolean).map((u) => [u.login, u]));
+      followed.users = logins.map((l) => byLogin.get(l)).filter(Boolean)
+        .sort((a, b) => (b.stream?.viewersCount ?? -1) - (a.stream?.viewersCount ?? -1));
+      renderFollowed();
+    } catch (error) {
+      console.warn('[Debloat Twitch]', error); // Tried again at the next refresh.
+    }
+  }
+
+  // --- Page tracking ---
+
+  function removeView() {
+    view?.header.remove();
+    view?.body.remove();
+    view = null;
+  }
+
+  function createView(page) {
+    const header = el('div');
+    header.id = 'debloat-streamer';
+    const broadcasts = el('section');
+    const following = el('section');
+    const body = el('div', '', broadcasts, following);
+    body.id = 'debloat-page';
+    view = { header, body, broadcasts, following };
+    loadStreamer(page, view);
+    if (options.following) renderFollowed();
+  }
+
+  // Twitch may add its own blocks later: ours must stay last.
+  function keepLast(parent, node) {
+    if (parent && parent.lastElementChild !== node) parent.append(node);
   }
 
   // Twitch changes page without reloading and rebuilds its DOM at will, so
   // compare the page with what we want at a slow, cheap pace.
   function tick() {
-    publish();
-    const page = options.shelf ? parsePage(location.pathname) : null;
-    const key = page && `${page.type}:${page.login || page.id}`;
+    if (options.home && location.pathname === '/') {
+      location.replace('/directory/following');
+      return;
+    }
+    const page = parsePage(location.pathname);
+    publish(page);
+    const key = page && options.page ? `${page.type}:${page.login || page.id}` : null;
     if (key !== pageKey) {
       pageKey = key;
-      shelf?.remove();
-      shelf = null;
-      delete root.dataset.twoinsShelf;
-      if (page) loadShelf(page);
+      removeView();
+      if (key) createView(page);
     }
-    if (!shelf) return;
-    const parent = document.querySelector('.channel-root .channel-info-content');
-    // Twitch may add its own blocks later: ours must stay last, below the name.
-    if (parent && parent.lastElementChild !== shelf) parent.append(shelf);
+    if (!view) return;
+    keepLast(document.querySelector('.top-nav__menu > div'), view.header);
+    keepLast(document.querySelector('.channel-root .channel-info-content'), view.body);
+    const follow = view.header.querySelector('.debloat-follow');
+    if (follow) follow.hidden = !nativeFollowButton();
+    if (options.following) updateFollowed();
+    else view.following.replaceChildren();
   }
 
   // Alt+X opens the clip editor even when its button is hidden.
@@ -132,13 +266,14 @@
 
   browser.storage.onChanged.addListener((changes) => {
     for (const [key, { newValue }] of Object.entries(changes)) {
-      if (key in TWOINS_DEFAULTS) options[key] = newValue ?? TWOINS_DEFAULTS[key];
+      if (key in DEBLOAT_DEFAULTS) options[key] = newValue ?? DEBLOAT_DEFAULTS[key];
     }
+    if (options.following) renderFollowed();
     tick();
   });
 
-  publish(); // Defaults first, so that nothing flashes while settings load.
-  browser.storage.local.get(TWOINS_DEFAULTS).then((stored) => {
+  publish(parsePage(location.pathname)); // Defaults first, so that nothing flashes.
+  browser.storage.local.get(DEBLOAT_DEFAULTS).then((stored) => {
     options = stored;
     tick();
     setInterval(tick, 500);

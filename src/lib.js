@@ -1,5 +1,5 @@
 // Pure helpers, shared by the content script and the Node tests.
-const TwoinsLib = (() => {
+const DebloatLib = (() => {
   // First path segments that look like a channel name but are Twitch pages.
   const RESERVED = new Set([
     'directory', 'videos', 'settings', 'search', 'subscriptions', 'inventory', 'drops', 'wallet',
@@ -42,12 +42,11 @@ const TwoinsLib = (() => {
     return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
-  function formatViews(count) {
-    const short = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(count);
-    return `${short} ${count < 2 ? 'vue' : 'vues'}`;
-  }
+  const compact = (n) => new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  const formatViews = (n) => `${compact(n)} ${n < 2 ? 'vue' : 'vues'}`;
+  const formatViewers = (n) => `${compact(n)} ${n < 2 ? 'spectateur' : 'spectateurs'}`;
 
-  return { parsePage, formatDuration, formatAge, formatViews };
+  return { parsePage, formatDuration, formatAge, formatViews, formatViewers };
 })();
 
-if (typeof module !== 'undefined') module.exports = TwoinsLib;
+if (typeof module !== 'undefined') module.exports = DebloatLib;
