@@ -59,6 +59,11 @@
   padding: 0 !important;
 }
 
+/* --- Home: only our page. The mini player lives in the same block. --- */
+[data-debloat~="home"][data-debloat-page="home"] .root-scrollable__wrapper > :not(#debloat-page, .persistent-player) {
+  display: none !important;
+}
+
 /* --- Search box --- */
 [data-debloat~="topbar"] .top-nav__search-container input {
   border-radius: 18px 0 0 18px !important;
@@ -151,7 +156,7 @@
   background: radial-gradient(90% 420px at 15% 0, color-mix(in oklab, var(--accent) 24%, transparent), transparent);
 }
 #debloat-page a { color: inherit; text-decoration: none; }
-#debloat-page section + section:not(:empty) { margin-top: 42px; }
+#debloat-page section:not(:empty) ~ section:not(:empty) { margin-top: 42px; }
 #debloat-page .debloat-heading {
   display: flex;
   align-items: baseline;
@@ -238,6 +243,19 @@
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+#debloat-page .debloat-owner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#debloat-page .debloat-owner img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
 }
 #debloat-page .debloat-state,
 #debloat-page .debloat-viewers {

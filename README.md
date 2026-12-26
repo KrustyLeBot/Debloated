@@ -6,7 +6,8 @@ Twitch reduced to the essentials. A small Firefox extension that:
 - keeps only the video, then the streamer's recent broadcasts, live or not;
 - shows for each broadcast its date, its length and whether you already started it;
 - moves the followed channels from the left column to the bottom of the page;
-- opens the followed channels instead of the Twitch front page;
+- replaces the front page with the followed channels that are live, the videos to
+  resume, then the followed channels that are offline;
 - hides the chat, the Twitch extensions drawn over the video and the clip features.
 
 Each point is a switch in the extension's toolbar popup. The

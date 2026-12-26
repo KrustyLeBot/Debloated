@@ -6,10 +6,11 @@
   const root = document.documentElement;
 
   // Public client id of the Twitch website. Requests carry no account token,
-  // except the one that reads the watch progress.
+  // except the ones that read the watch progress.
   const CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
   const MAX_VIDEOS = 24;
-  const MAX_FOLLOWED = 100; // Twitch's limit for one query.
+  const MAX_FOLLOWED = 400;
+  const LOGINS_PER_QUERY = 100; // Twitch's limit.
   const REFRESH_MS = 60000;
 
   const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex stream { id }
@@ -22,6 +23,10 @@
     progress: `query($login: String!) { user(login: $login) {
       videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
         edges { node { id self { viewingHistory { position } } } } } } }`,
+    resume: `query($first: Int!) { currentUser { viewedVideos(first: $first) {
+      edges { history { position } node { id title status publishedAt lengthSeconds
+        previewThumbnailURL(width: 440, height: 248)
+        owner { displayName profileImageURL(width: 70) } } } } } }`,
     live: `query($login: String!) { user(login: $login) { stream { id } } }`,
     followed: `query($logins: [String!]!) { users(logins: $logins) {
       login displayName profileImageURL(width: 70)
@@ -33,6 +38,7 @@
   let view = null; // Our elements for the current page: { header, body, broadcasts, following }.
   let followed = { key: '', at: 0, users: [] };
   let expandClicks = 0;
+  let homeLinkTried = false;
 
   function publish(page) {
     root.dataset.debloat = Object.keys(options).filter((k) => options[k]).join(' ');
@@ -194,11 +200,22 @@
 
   // --- Watch progress ---
 
+  function accountToken() {
+    return options.progress && document.cookie.match(/(?:^|; )auth-token=([^;]+)/)?.[1];
+  }
+
+  function markWatched(node, video, position) {
+    const { state, ratio, text } = watchState(position, video.lengthSeconds);
+    node.dataset.state = state;
+    node.querySelector('.debloat-state').textContent = text;
+    node.querySelector('.debloat-bar').style.width = `${ratio * 100}%`;
+  }
+
   // Positions in seconds by video id. The account knows what was watched on any
   // device; Twitch also keeps the positions of this browser in localStorage.
   async function watchPositions(login, ids) {
-    const token = document.cookie.match(/(?:^|; )auth-token=([^;]+)/)?.[1];
-    if (options.progress && token) {
+    const token = accountToken();
+    if (token) {
       try {
         const { user } = await query('progress', { login }, token);
         return Object.fromEntries(user.videos.edges
@@ -218,11 +235,42 @@
   async function showProgress(login, videos, cards) {
     const positions = await watchPositions(login, videos.map((v) => v.id));
     videos.forEach((video, i) => {
-      const { state, ratio, text } = watchState(positions[video.id], video.lengthSeconds);
-      cards[i].dataset.state = state;
-      cards[i].querySelector('.debloat-state').textContent = text;
-      cards[i].querySelector('.debloat-bar').style.width = `${ratio * 100}%`;
+      markWatched(cards[i], video, positions[video.id]);
     });
+  }
+
+  // --- "Regarder la suite" ---
+
+  // Videos started but not finished, last watched first, on any channel.
+  async function loadResume(section) {
+    const token = accountToken();
+    if (!token) return;
+    const heading = el('div', 'debloat-heading', el('h2', '', 'Regarder la suite'));
+    const status = el('p', 'debloat-status', 'Chargement…');
+    section.replaceChildren(heading, status);
+    try {
+      const { currentUser } = await query('resume', { first: 50 }, token);
+      if (!currentUser?.viewedVideos) throw new Error('historique indisponible');
+      const cards = currentUser.viewedVideos.edges
+        .filter(({ node, history }) => node
+          && watchState(history?.position, node.lengthSeconds).state === 'started')
+        .slice(0, MAX_VIDEOS)
+        .map(({ node, history }) => {
+          const item = videoCard(node);
+          if (node.owner) {
+            item.append(el('div', 'debloat-owner', image(node.owner.profileImageURL), node.owner.displayName));
+          }
+          markWatched(item, node, history.position);
+          return item;
+        });
+      if (cards.length) status.replaceWith(carousel(cards));
+      else status.textContent = 'Aucune vidéo en cours.';
+    } catch (error) {
+      const retry = el('button', 'debloat-retry', 'Réessayer');
+      retry.type = 'button';
+      retry.addEventListener('click', () => loadResume(section));
+      status.replaceChildren(`Impossible de charger tes vidéos en cours (${error.message}). `, retry);
+    }
   }
 
   // --- Followed channels ---
@@ -250,10 +298,7 @@
     if (!view) return;
     const live = followed.users.filter((u) => u.stream);
     const offline = followed.users.filter((u) => !u.stream);
-    if (!followed.users.length) {
-      view.following.replaceChildren();
-      return;
-    }
+    if (!followed.users.length) return;
     const cards = live.map(({ login, displayName, profileImageURL, stream }) => link('debloat-card', `/${login}`,
       thumbnail(stream.previewImageURL,
         el('span', 'debloat-viewers', formatViewers(stream.viewersCount || 0)),
@@ -261,16 +306,24 @@
           el('div', '', el('strong', '', displayName), el('span', '', stream.game?.displayName || ''))))));
     const chips = offline.map((u) => link('debloat-chip', `/${u.login}`, image(u.profileImageURL), u.displayName));
     for (const node of [...cards, ...chips]) node.addEventListener('click', openLikeTwitch);
-    view.following.replaceChildren(el('div', 'debloat-heading', el('h2', '', 'Chaînes suivies')));
-    if (cards.length) view.following.append(el('div', 'debloat-live', ...cards));
-    if (chips.length) view.following.append(el('div', 'debloat-chips', ...chips));
+    const heading = (text) => el('div', 'debloat-heading', el('h2', '', text));
+    const liveGrid = el('div', 'debloat-live', ...cards);
+    const offlineList = el('div', 'debloat-chips', ...chips);
+    if (view.live) { // Home page: "Regarder la suite" sits between the two.
+      view.live.replaceChildren(heading('En live'),
+        cards.length ? liveGrid : el('p', 'debloat-status', 'Aucune de tes chaînes n’est en live.'));
+      view.following.replaceChildren(...(chips.length ? [heading('Chaînes hors ligne'), offlineList] : []));
+    } else {
+      view.following.replaceChildren(heading('Chaînes suivies'),
+        ...(cards.length ? [liveGrid] : []), ...(chips.length ? [offlineList] : []));
+    }
   }
 
   async function updateFollowed() {
     const links = followedLinks();
     // Unfold "Afficher plus" step by step until the whole list is there.
     const more = links[0]?.closest('.side-nav-section')?.querySelector('[data-test-selector="ShowMore"]');
-    if (more && links.length < MAX_FOLLOWED && expandClicks < 20) {
+    if (more && links.length < MAX_FOLLOWED && expandClicks < 80) {
       expandClicks += 1;
       more.click();
     }
@@ -281,9 +334,13 @@
     followed.key = key;
     followed.at = Date.now();
     try {
-      const { users } = await query('followed', { logins });
+      const batches = [];
+      for (let i = 0; i < logins.length; i += LOGINS_PER_QUERY) {
+        batches.push(query('followed', { logins: logins.slice(i, i + LOGINS_PER_QUERY) }));
+      }
+      const users = (await Promise.all(batches)).flatMap((data) => data.users || []);
       if (followed.key !== key) return; // The list grew meanwhile.
-      const byLogin = new Map((users || []).filter(Boolean).map((u) => [u.login, u]));
+      const byLogin = new Map(users.filter(Boolean).map((u) => [u.login, u]));
       followed.users = logins.map((l) => byLogin.get(l)).filter(Boolean)
         .sort((a, b) => (b.stream?.viewersCount ?? -1) - (a.stream?.viewersCount ?? -1));
       renderFollowed();
@@ -295,12 +352,28 @@
   // --- Page tracking ---
 
   function removeView() {
-    view?.header.remove();
+    view?.header?.remove();
     view?.body.remove();
     view = null;
   }
 
+  function createHome() {
+    const live = el('section');
+    const resume = el('section');
+    const following = el('section');
+    const body = el('div', '', live, resume, following);
+    body.id = 'debloat-page';
+    view = { body, live, following };
+    root.style.removeProperty('--debloat-accent');
+    renderFollowed();
+    loadResume(resume);
+  }
+
   function createView(page) {
+    if (page.type === 'home') {
+      createHome();
+      return;
+    }
     const header = el('div');
     header.id = 'debloat-streamer';
     const broadcasts = el('section');
@@ -330,18 +403,29 @@
   // compare the page with what we want at a slow, cheap pace.
   function tick() {
     if (options.home && location.pathname === '/') {
-      location.replace('/directory/following');
+      // Twitch's own link, when it is there, avoids reloading the page.
+      const native = document.querySelector('.top-nav a[href="/directory/following"]');
+      if (native && !homeLinkTried) native.click();
+      else location.replace('/directory/following');
+      homeLinkTried = true;
       return;
     }
+    homeLinkTried = false;
     const page = parsePage(location.pathname);
     publish(page);
-    const key = page && options.page ? `${page.type}:${page.login || page.id}` : null;
+    const key = page && options[page.type === 'home' ? 'home' : 'page']
+      ? `${page.type}:${page.login || page.id || ''}` : null;
     if (key !== pageKey) {
       pageKey = key;
       removeView();
       if (key) createView(page);
     }
     if (!view) return;
+    if (page.type === 'home') {
+      keepLast(document.querySelector('.root-scrollable__wrapper'), view.body);
+      updateFollowed();
+      return;
+    }
     keepLast(document.querySelector('.top-nav__menu > div'), view.header);
     keepLast(document.querySelector('.channel-root .channel-info-content'), view.body);
     const follow = view.header.querySelector('.debloat-follow');
@@ -381,7 +465,7 @@
     for (const [key, { newValue }] of Object.entries(changes)) {
       if (key in DEBLOAT_DEFAULTS) options[key] = newValue ?? DEBLOAT_DEFAULTS[key];
     }
-    if (options.following) renderFollowed();
+    if (options.following || view?.live) renderFollowed();
     tick();
   });
 

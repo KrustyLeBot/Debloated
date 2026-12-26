@@ -4,7 +4,7 @@ const DEBLOAT_OPTIONS = [
   { key: 'topbar', label: 'Barre du haut : seulement la recherche' },
   { key: 'page', label: 'Page épurée : le streamer, sa vidéo, ses diffusions récentes' },
   { key: 'following', label: 'Chaînes suivies en bas de page, sans colonne de gauche' },
-  { key: 'home', label: 'Accueil : ouvrir mes chaînes suivies' },
+  { key: 'home', label: 'Accueil : lives suivis, regarder la suite, chaînes hors ligne' },
   { key: 'progress', label: 'Diffusions déjà commencées, selon mon compte Twitch' },
   { key: 'chat', label: 'Masquer le chat' },
   { key: 'extensions', label: 'Masquer les extensions sur la vidéo' },
