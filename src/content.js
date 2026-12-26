@@ -12,6 +12,7 @@
   const MAX_FOLLOWED = 400;
   const FOLLOWED_PAGE = 100; // Twitch's limit for one query.
   const REFRESH_MS = 60000;
+  const LIST_REFRESH_MS = 10 * 60000;
 
   const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex stream { id }
     videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
@@ -32,16 +33,20 @@
     live: `query($login: String!) { user(login: $login) { stream { id } } }`,
     followed: `query($logins: [String!]!) { users(logins: $logins) { ${FOLLOWED} } }`,
     follows: `query($after: Cursor) { currentUser { follows(first: ${FOLLOWED_PAGE}, after: $after) {
-      pageInfo { hasNextPage } edges { cursor node { ${FOLLOWED} } } } } }`,
+      pageInfo { hasNextPage } edges { cursor node { login } } } } }`,
+    followedLive: `query { currentUser { followedLiveUsers(first: ${FOLLOWED_PAGE}) {
+      edges { node { login } } } } }`,
   };
 
   let settings = { ...DEBLOAT_DEFAULTS };
   let options = settings; // What applies now: nothing when the extension is switched off.
   let pageKey = null;
   let view = null; // Our elements for the current page: { header, body, broadcasts, following }.
-  let followed = { key: '', at: 0, users: [] };
+  // Followed channels: their logins, then what is shown of them.
+  const followed = {
+    logins: [], users: [], at: 0, listAt: 0, busy: false, dirty: false, cacheRead: false, saved: '', error: '',
+  };
   let expandClicks = 0;
-  let accountListFailed = false;
 
   function publish(page) {
     root.dataset.debloat = Object.keys(options).filter((k) => options[k]).join(' ');
@@ -78,9 +83,12 @@
       body: JSON.stringify({ query: QUERIES[name], variables }),
     });
     if (!response.ok) throw new Error(`Twitch a répondu ${response.status}`);
-    const { data } = await response.json();
-    if (!data) throw new Error('réponse de Twitch inattendue');
-    return data;
+    const { data, errors } = await response.json();
+    // Twitch may answer with an error and a result where only a part is missing:
+    // the caller decides whether that part matters.
+    const problem = errors?.[0]?.message;
+    if (!data) throw new Error(problem || 'réponse de Twitch inattendue');
+    return problem ? { ...data, problem } : data;
   }
 
   function thumbnail(src, ...overlays) {
@@ -252,8 +260,8 @@
     const status = el('p', 'debloat-status', 'Chargement…');
     section.replaceChildren(heading, status);
     try {
-      const { currentUser } = await query('resume', { first: 50 }, token);
-      if (!currentUser?.viewedVideos) throw new Error('historique indisponible');
+      const { currentUser, problem } = await query('resume', { first: 50 }, token);
+      if (!currentUser?.viewedVideos) throw new Error(problem || 'historique indisponible');
       const cards = currentUser.viewedVideos.edges
         .filter(({ node, history }) => node
           && watchState(history?.position, node.lengthSeconds).state === 'started')
@@ -278,8 +286,9 @@
 
   // --- Followed channels ---
 
-  // The account gives the full list. Without it, read Twitch's own left column,
+  // The logins come from the account, or else from Twitch's own left column,
   // hidden but still alive; it only marks followed channels when it is unfolded.
+  // The last known ones are kept, to show the channels at once on the next visit.
   function followedLinks() {
     return [...document.querySelectorAll('.side-nav a[data-test-selector="followed-channel"]')];
   }
@@ -301,7 +310,6 @@
     if (!view) return;
     const live = followed.users.filter((u) => u.stream);
     const offline = followed.users.filter((u) => !u.stream);
-    if (!followed.users.length) return;
     const cards = live.map(({ login, displayName, profileImageURL, stream }) => link('debloat-card', `/${login}`,
       thumbnail(stream.previewImageURL,
         el('span', 'debloat-viewers', formatViewers(stream.viewersCount || 0)),
@@ -312,36 +320,73 @@
     const heading = (text) => el('div', 'debloat-heading', el('h2', '', text));
     const liveGrid = el('div', 'debloat-live', ...cards);
     const offlineList = el('div', 'debloat-chips', ...chips);
+    // The error stays readable on the page: a phone has no console.
+    let note = followed.error && `Liste de tes chaînes suivies incomplète (${followed.error}).`;
+    if (!note && !followed.users.length) note = 'Chargement…';
+    const notes = note ? [el('p', 'debloat-status', note)] : [];
     if (view.live) { // Home page: "Regarder la suite" sits between the two.
+      const nobody = followed.users.length ? 'Aucune de tes chaînes n’est en live.' : note;
       view.live.replaceChildren(heading('En live'),
-        cards.length ? liveGrid : el('p', 'debloat-status', 'Aucune de tes chaînes n’est en live.'));
-      view.following.replaceChildren(...(chips.length ? [heading('Chaînes hors ligne'), offlineList] : []));
+        cards.length ? liveGrid : el('p', 'debloat-status', nobody));
+      view.following.replaceChildren(...(chips.length ? [heading('Chaînes hors ligne'), offlineList] : []),
+        ...(followed.users.length ? notes : []));
     } else {
       view.following.replaceChildren(heading('Chaînes suivies'),
-        ...(cards.length ? [liveGrid] : []), ...(chips.length ? [offlineList] : []));
+        ...(cards.length ? [liveGrid] : []), ...(chips.length ? [offlineList] : []), ...notes);
     }
   }
 
   async function followsOfAccount(token) {
-    const users = [];
+    const logins = [];
     let after = null;
-    while (users.length < MAX_FOLLOWED) {
-      const { currentUser } = await query('follows', { after }, token);
-      if (!currentUser?.follows) throw new Error('liste des chaînes suivies indisponible');
+    while (logins.length < MAX_FOLLOWED) {
+      const { currentUser, problem } = await query('follows', { after }, token);
+      if (!currentUser?.follows) throw new Error(problem || 'compte non reconnu');
       const { edges, pageInfo } = currentUser.follows;
-      users.push(...edges.map((edge) => edge.node).filter(Boolean));
+      logins.push(...edges.map((edge) => edge.node?.login).filter(Boolean));
       if (!pageInfo.hasNextPage || !edges.length) break;
-      after = edges.at(-1).cursor;
+      after = edges[edges.length - 1].cursor;
     }
-    return users;
+    return logins;
   }
 
-  async function followsOfColumn(logins) {
+  async function liveOfAccount(token) {
+    const { currentUser } = await query('followedLive', {}, token);
+    return (currentUser?.followedLiveUsers?.edges || []).map((edge) => edge.node?.login).filter(Boolean);
+  }
+
+  function addLogins(logins) {
+    const all = [...new Set([...followed.logins, ...logins])].slice(0, MAX_FOLLOWED);
+    if (all.length > followed.logins.length) followed.dirty = true;
+    followed.logins = all;
+  }
+
+  // Anonymous, and one request per hundred channels.
+  async function loadFollowedDetails() {
+    const { logins } = followed;
+    followed.dirty = false;
+    if (!logins.length) return;
     const batches = [];
     for (let i = 0; i < logins.length; i += FOLLOWED_PAGE) {
       batches.push(query('followed', { logins: logins.slice(i, i + FOLLOWED_PAGE) }));
     }
-    return (await Promise.all(batches)).flatMap((data) => data.users || []).filter(Boolean);
+    const users = (await Promise.all(batches)).flatMap((data) => data.users || []).filter(Boolean);
+    // Live channels by viewers, then the ones that streamed last.
+    const lastSeen = (user) => Date.parse(user.lastBroadcast?.startedAt) || 0;
+    followed.users = users.sort((a, b) =>
+      (b.stream?.viewersCount ?? -1) - (a.stream?.viewersCount ?? -1) || lastSeen(b) - lastSeen(a));
+    renderFollowed();
+  }
+
+  async function loadFollowedList(token) {
+    const [list, live] = await Promise.allSettled([followsOfAccount(token), liveOfAccount(token)]);
+    if (list.status === 'fulfilled') {
+      followed.logins = list.value;
+      followed.error = '';
+    } else {
+      followed.error = list.reason.message;
+      if (live.status === 'fulfilled') addLogins(live.value);
+    }
   }
 
   // Unfolds the column, then its "Afficher plus", one step at each call.
@@ -357,26 +402,41 @@
     return [...new Set(links.map(loginOf))].slice(0, MAX_FOLLOWED);
   }
 
+  async function refreshFollowed() {
+    const token = accountToken();
+    if (!followed.cacheRead) {
+      followed.cacheRead = true;
+      const { followedLogins } = await browser.storage.local.get({ followedLogins: [] });
+      addLogins(followedLogins);
+      followed.saved = followedLogins.join();
+    }
+    const listDue = token && Date.now() - followed.listAt > LIST_REFRESH_MS;
+    if (!token) followed.error = followed.logins.length ? '' : 'compte Twitch non détecté';
+    if (listDue) followed.listAt = Date.now();
+    const known = followed.logins.join();
+    // What is known is shown while the account is asked for the current list.
+    await Promise.all([loadFollowedDetails(), listDue && loadFollowedList(token)]);
+    if (followed.logins.join() !== known) await loadFollowedDetails();
+    if (followed.logins.join() !== followed.saved) {
+      followed.saved = followed.logins.join();
+      await browser.storage.local.set({ followedLogins: followed.logins });
+    }
+  }
+
   async function updateFollowed() {
-    const token = !accountListFailed && accountToken();
-    const logins = token ? [] : columnLogins();
-    const key = token ? 'account' : [...logins].sort().join();
-    const stale = !document.hidden && Date.now() - followed.at > REFRESH_MS;
-    if (!key || (key === followed.key && !stale)) return;
-    followed.key = key;
+    if (followed.error || !accountToken()) addLogins(columnLogins());
+    const stale = Date.now() - followed.at > REFRESH_MS && !(document.hidden && followed.at);
+    if (followed.busy || !(followed.dirty || stale)) return;
+    followed.busy = true;
     followed.at = Date.now();
     try {
-      const users = token ? await followsOfAccount(token) : await followsOfColumn(logins);
-      if (followed.key !== key) return; // The list grew meanwhile.
-      // Live channels by viewers, then the ones that streamed last.
-      const lastSeen = (user) => Date.parse(user.lastBroadcast?.startedAt) || 0;
-      followed.users = users.sort((a, b) =>
-        (b.stream?.viewersCount ?? -1) - (a.stream?.viewersCount ?? -1) || lastSeen(b) - lastSeen(a));
-      renderFollowed();
-    } catch (error) {
-      console.warn('[Debloated Twitch]', error); // Tried again at the next refresh.
-      if (token) accountListFailed = true;
+      await refreshFollowed();
+    } catch (error) { // Tried again at the next refresh.
+      console.warn('[Debloated Twitch]', error);
+      followed.error = error.message;
     }
+    followed.busy = false;
+    renderFollowed();
   }
 
   // --- Page tracking ---
