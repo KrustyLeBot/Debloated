@@ -10,6 +10,7 @@ const DebloatLib = (() => {
   // Returns { type: 'home' }, { type: 'channel', login }, { type: 'video', id } or null.
   function parsePage(pathname) {
     const parts = pathname.split('/').filter(Boolean);
+    if (!parts.length) return { type: 'home' };
     if (parts.length === 2 && parts[0] === 'directory' && parts[1] === 'following') return { type: 'home' };
     if (parts[0] === 'videos' && /^\d+$/.test(parts[1] || '')) return { type: 'video', id: parts[1] };
     // Older links: /<login>/video/<id> and /<login>/v/<id>.

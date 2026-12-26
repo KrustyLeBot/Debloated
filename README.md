@@ -12,8 +12,8 @@ Twitch reduced to the essentials. A small Firefox extension that:
 
 A switch at the right of Twitch's top bar turns everything off and back on.
 Each point is also a switch in the extension's toolbar popup. The
-watch progress is read from your Twitch account with the session already open in
-the browser, and sent nowhere but Twitch. The extension never touches the video
+watch progress and the followed channels are read from your Twitch account with the session already open in
+the browser, which is sent nowhere but Twitch. The extension never touches the video
 stream, so it can run next to an ad blocker.
 
 ## Install and updates

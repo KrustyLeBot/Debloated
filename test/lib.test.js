@@ -3,12 +3,13 @@ const assert = require('node:assert/strict');
 const { parsePage, formatLength, formatAge, formatViewers, watchState } = require('../src/lib.js');
 
 test('parsePage recognises our pages only', () => {
+  assert.deepEqual(parsePage('/'), { type: 'home' });
   assert.deepEqual(parsePage('/directory/following'), { type: 'home' });
   assert.deepEqual(parsePage('/Some_Streamer'), { type: 'channel', login: 'some_streamer' });
   assert.deepEqual(parsePage('/streamer/'), { type: 'channel', login: 'streamer' });
   assert.deepEqual(parsePage('/videos/123456'), { type: 'video', id: '123456' });
   assert.deepEqual(parsePage('/streamer/video/123456'), { type: 'video', id: '123456' });
-  for (const path of ['/', '/directory', '/directory/following/live', '/streamer/videos', '/streamer/about', '/settings', '/videos/abc']) {
+  for (const path of ['/directory', '/directory/following/live', '/streamer/videos', '/streamer/about', '/settings', '/videos/abc']) {
     assert.equal(parsePage(path), null, path);
   }
 });

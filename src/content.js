@@ -6,17 +6,19 @@
   const root = document.documentElement;
 
   // Public client id of the Twitch website. Requests carry no account token,
-  // except the ones that read the watch progress.
+  // except the ones that read the watch progress and the followed channels.
   const CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
   const MAX_VIDEOS = 24;
   const MAX_FOLLOWED = 400;
-  const LOGINS_PER_QUERY = 100; // Twitch's limit.
+  const FOLLOWED_PAGE = 100; // Twitch's limit for one query.
   const REFRESH_MS = 60000;
 
   const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex stream { id }
     videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
       edges { node { id title status publishedAt lengthSeconds
         previewThumbnailURL(width: 440, height: 248) } } }`;
+  const FOLLOWED = `login displayName profileImageURL(width: 70) lastBroadcast { startedAt }
+    stream { title viewersCount previewImageURL(width: 640, height: 360) game { displayName } }`;
   const QUERIES = {
     channel: `query($key: String!) { user(login: $key) { ${STREAMER} } }`,
     video: `query($key: ID!) { video(id: $key) { owner { ${STREAMER} } } }`,
@@ -28,9 +30,9 @@
         previewThumbnailURL(width: 440, height: 248)
         owner { displayName profileImageURL(width: 70) } } } } } }`,
     live: `query($login: String!) { user(login: $login) { stream { id } } }`,
-    followed: `query($logins: [String!]!) { users(logins: $logins) {
-      login displayName profileImageURL(width: 70)
-      stream { title viewersCount previewImageURL(width: 640, height: 360) game { displayName } } } }`,
+    followed: `query($logins: [String!]!) { users(logins: $logins) { ${FOLLOWED} } }`,
+    follows: `query($after: Cursor) { currentUser { follows(first: ${FOLLOWED_PAGE}, after: $after) {
+      pageInfo { hasNextPage } edges { cursor node { ${FOLLOWED} } } } } }`,
   };
 
   let settings = { ...DEBLOAT_DEFAULTS };
@@ -39,7 +41,7 @@
   let view = null; // Our elements for the current page: { header, body, broadcasts, following }.
   let followed = { key: '', at: 0, users: [] };
   let expandClicks = 0;
-  let homeLinkTried = false;
+  let accountListFailed = false;
 
   function publish(page) {
     root.dataset.debloat = Object.keys(options).filter((k) => options[k]).join(' ');
@@ -276,8 +278,8 @@
 
   // --- Followed channels ---
 
-  // Twitch's own left column, hidden but still alive, is the list of followed
-  // channels: reading it avoids using the account's token.
+  // The account gives the full list. Without it, read Twitch's own left column,
+  // hidden but still alive; it only marks followed channels when it is unfolded.
   function followedLinks() {
     return [...document.querySelectorAll('.side-nav a[data-test-selector="followed-channel"]')];
   }
@@ -288,7 +290,7 @@
   function openLikeTwitch(event) {
     if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const target = loginOf(event.currentTarget);
-    const native = followedLinks().find((a) => loginOf(a) === target);
+    const native = [...document.querySelectorAll('.side-nav a[href]')].find((a) => loginOf(a) === target);
     if (!native) return;
     event.preventDefault();
     native.click();
@@ -320,33 +322,60 @@
     }
   }
 
-  async function updateFollowed() {
+  async function followsOfAccount(token) {
+    const users = [];
+    let after = null;
+    while (users.length < MAX_FOLLOWED) {
+      const { currentUser } = await query('follows', { after }, token);
+      if (!currentUser?.follows) throw new Error('liste des chaînes suivies indisponible');
+      const { edges, pageInfo } = currentUser.follows;
+      users.push(...edges.map((edge) => edge.node).filter(Boolean));
+      if (!pageInfo.hasNextPage || !edges.length) break;
+      after = edges.at(-1).cursor;
+    }
+    return users;
+  }
+
+  async function followsOfColumn(logins) {
+    const batches = [];
+    for (let i = 0; i < logins.length; i += FOLLOWED_PAGE) {
+      batches.push(query('followed', { logins: logins.slice(i, i + FOLLOWED_PAGE) }));
+    }
+    return (await Promise.all(batches)).flatMap((data) => data.users || []).filter(Boolean);
+  }
+
+  // Unfolds the column, then its "Afficher plus", one step at each call.
+  function columnLogins() {
     const links = followedLinks();
-    // Unfold "Afficher plus" step by step until the whole list is there.
-    const more = links[0]?.closest('.side-nav-section')?.querySelector('[data-test-selector="ShowMore"]');
+    const more = links.length
+      ? links[0].closest('.side-nav-section')?.querySelector('[data-test-selector="ShowMore"]')
+      : document.querySelector('.side-nav--collapsed [data-a-target="side-nav-arrow"]');
     if (more && links.length < MAX_FOLLOWED && expandClicks < 80) {
       expandClicks += 1;
       more.click();
     }
-    const logins = [...new Set(links.map(loginOf))].slice(0, MAX_FOLLOWED);
-    const key = [...logins].sort().join();
+    return [...new Set(links.map(loginOf))].slice(0, MAX_FOLLOWED);
+  }
+
+  async function updateFollowed() {
+    const token = !accountListFailed && accountToken();
+    const logins = token ? [] : columnLogins();
+    const key = token ? 'account' : [...logins].sort().join();
     const stale = !document.hidden && Date.now() - followed.at > REFRESH_MS;
     if (!key || (key === followed.key && !stale)) return;
     followed.key = key;
     followed.at = Date.now();
     try {
-      const batches = [];
-      for (let i = 0; i < logins.length; i += LOGINS_PER_QUERY) {
-        batches.push(query('followed', { logins: logins.slice(i, i + LOGINS_PER_QUERY) }));
-      }
-      const users = (await Promise.all(batches)).flatMap((data) => data.users || []);
+      const users = token ? await followsOfAccount(token) : await followsOfColumn(logins);
       if (followed.key !== key) return; // The list grew meanwhile.
-      const byLogin = new Map(users.filter(Boolean).map((u) => [u.login, u]));
-      followed.users = logins.map((l) => byLogin.get(l)).filter(Boolean)
-        .sort((a, b) => (b.stream?.viewersCount ?? -1) - (a.stream?.viewersCount ?? -1));
+      // Live channels by viewers, then the ones that streamed last.
+      const lastSeen = (user) => Date.parse(user.lastBroadcast?.startedAt) || 0;
+      followed.users = users.sort((a, b) =>
+        (b.stream?.viewersCount ?? -1) - (a.stream?.viewersCount ?? -1) || lastSeen(b) - lastSeen(a));
       renderFollowed();
     } catch (error) {
       console.warn('[Debloated Twitch]', error); // Tried again at the next refresh.
+      if (token) accountListFailed = true;
     }
   }
 
@@ -391,14 +420,26 @@
     if (parent && parent.lastElementChild !== node) parent.append(node);
   }
 
-  // An offline channel plays its last broadcast by itself, which would mark it
-  // as started. The CSS hides that player; here it is kept from playing.
-  function stopPreview() {
-    if (!document.querySelector('.home-offline-hero')) return;
-    for (const video of document.querySelectorAll('.persistent-player video')) {
-      if (!video.paused) video.pause();
+  // Videos that Twitch starts by itself where the CSS hides them: the front page
+  // carousel, and the last broadcast of an offline channel, which would then be
+  // marked as started.
+  function isHiddenPreview(video) {
+    const { debloatPage } = root.dataset;
+    if (options.home && debloatPage === 'home') return Boolean(video.closest('.front-page-carousel'));
+    return Boolean(options.page && debloatPage === 'channel'
+      && document.querySelector('.home-offline-hero') && video.closest('.persistent-player'));
+  }
+
+  function stopPreviews() {
+    for (const video of document.querySelectorAll('video')) {
+      if (!video.paused && isHiddenPreview(video)) video.pause();
     }
   }
+
+  function onPlay({ target }) {
+    if (isHiddenPreview(target)) target.pause();
+  }
+  document.addEventListener('play', onPlay, true);
 
   // --- On/off switch, in Twitch's top bar ---
 
@@ -421,15 +462,6 @@
   // compare the page with what we want at a slow, cheap pace.
   function tick() {
     keepLast(document.querySelector('.top-nav__menu > div:last-child'), powerSwitch);
-    if (options.home && location.pathname === '/') {
-      // Twitch's own link, when it is there, avoids reloading the page.
-      const native = document.querySelector('.top-nav a[href="/directory/following"]');
-      if (native && !homeLinkTried) native.click();
-      else location.replace('/directory/following');
-      homeLinkTried = true;
-      return;
-    }
-    homeLinkTried = false;
     const page = parsePage(location.pathname);
     publish(page);
     const key = page && options[page.type === 'home' ? 'home' : 'page']
@@ -440,6 +472,7 @@
       if (key) createView(page);
     }
     if (!view) return;
+    stopPreviews();
     if (page.type === 'home') {
       keepLast(document.querySelector('.root-scrollable__wrapper'), view.body);
       updateFollowed();
@@ -449,7 +482,6 @@
     keepLast(document.querySelector('.channel-root .channel-info-content'), view.body);
     const follow = view.header.querySelector('.debloat-follow');
     if (follow) follow.hidden = !nativeFollowButton();
-    stopPreview();
     refreshLive(view);
     if (options.following) updateFollowed();
     else view.following.replaceChildren();
@@ -467,6 +499,7 @@
     clearInterval(timer);
     removeView();
     powerSwitch.remove();
+    document.removeEventListener('play', onPlay, true);
     window.removeEventListener('keydown', blockClipShortcut, true);
   }
 
