@@ -108,9 +108,22 @@
   box-sizing: border-box;
   width: 32px;
   height: 32px;
-  padding: 2px;
-  border: 2px solid var(--accent);
   border-radius: 50%;
+}
+#debloat-streamer .debloat-live-label { display: none; }
+#debloat-streamer.debloat-is-live .debloat-name img {
+  padding: 2px;
+  border: 2px solid #eb0400;
+}
+#debloat-streamer.debloat-is-live .debloat-live-label {
+  display: inline;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #eb0400;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
 }
 #debloat-streamer .debloat-subscribe,
 #debloat-streamer .debloat-follow:not([hidden]) {

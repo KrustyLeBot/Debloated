@@ -10,9 +10,9 @@
   const CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
   const MAX_VIDEOS = 24;
   const MAX_FOLLOWED = 100; // Twitch's limit for one query.
-  const FOLLOWED_REFRESH_MS = 60000;
+  const REFRESH_MS = 60000;
 
-  const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex
+  const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex stream { id }
     videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
       edges { node { id title status publishedAt lengthSeconds
         previewThumbnailURL(width: 440, height: 248) } } }`;
@@ -22,6 +22,7 @@
     progress: `query($login: String!) { user(login: $login) {
       videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
         edges { node { id self { viewingHistory { position } } } } } } }`,
+    live: `query($login: String!) { user(login: $login) { stream { id } } }`,
     followed: `query($logins: [String!]!) { users(logins: $logins) {
       login displayName profileImageURL(width: 70)
       stream { title viewersCount previewImageURL(width: 640, height: 360) game { displayName } } } }`,
@@ -127,10 +128,30 @@
     follow.addEventListener('click', () => nativeFollowButton()?.click());
     header.replaceChildren(
       el('div', 'debloat-pill',
-        link('debloat-name', `/${user.login}`, image(user.profileImageURL), user.displayName),
+        link('debloat-name', `/${user.login}`, image(user.profileImageURL), user.displayName,
+          el('span', 'debloat-live-label', 'LIVE')),
         subscribe),
       follow,
     );
+    header.dataset.login = user.login;
+    setLive(header, user);
+  }
+
+  function setLive(header, user) {
+    header.classList.toggle('debloat-is-live', Boolean(user?.stream));
+    header.dataset.checked = Date.now();
+  }
+
+  // A stream can start or end while the page stays open.
+  async function refreshLive({ header }) {
+    const { login, checked } = header.dataset;
+    if (!login || document.hidden || Date.now() - checked < REFRESH_MS) return;
+    header.dataset.checked = Date.now();
+    try {
+      setLive(header, (await query('live', { login })).user);
+    } catch (error) {
+      console.warn('[Debloat Twitch]', error);
+    }
   }
 
   // Twitch only renders this button on channels that are not followed yet.
@@ -255,7 +276,7 @@
     }
     const logins = [...new Set(links.map(loginOf))].slice(0, MAX_FOLLOWED);
     const key = [...logins].sort().join();
-    const stale = !document.hidden && Date.now() - followed.at > FOLLOWED_REFRESH_MS;
+    const stale = !document.hidden && Date.now() - followed.at > REFRESH_MS;
     if (!key || (key === followed.key && !stale)) return;
     followed.key = key;
     followed.at = Date.now();
@@ -326,6 +347,7 @@
     const follow = view.header.querySelector('.debloat-follow');
     if (follow) follow.hidden = !nativeFollowButton();
     stopPreview();
+    refreshLive(view);
     if (options.following) updateFollowed();
     else view.following.replaceChildren();
   }
