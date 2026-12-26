@@ -13,6 +13,9 @@
   const FOLLOWED_PAGE = 100; // Twitch's limit for one query.
   const REFRESH_MS = 60000;
   const LIST_REFRESH_MS = 10 * 60000;
+  const ERROR_FROM = Date.now() + 20000;
+  const WIDE_WINDOW = 2560;
+  const WIDE_WINDOW_MS = 20000;
 
   const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex stream { id }
     videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
@@ -20,6 +23,7 @@
         previewThumbnailURL(width: 440, height: 248) } } }`;
   const FOLLOWED = `login displayName profileImageURL(width: 70) lastBroadcast { startedAt }
     stream { title viewersCount previewImageURL(width: 640, height: 360) game { displayName } }`;
+  const LOGINS = 'pageInfo { hasNextPage } edges { cursor node { login } }';
   const QUERIES = {
     channel: `query($key: String!) { user(login: $key) { ${STREAMER} } }`,
     video: `query($key: ID!) { video(id: $key) { owner { ${STREAMER} } } }`,
@@ -32,10 +36,17 @@
         owner { displayName profileImageURL(width: 70) } } } } } }`,
     live: `query($login: String!) { user(login: $login) { stream { id } } }`,
     followed: `query($logins: [String!]!) { users(logins: $logins) { ${FOLLOWED} } }`,
-    follows: `query($after: Cursor) { currentUser { follows(first: ${FOLLOWED_PAGE}, after: $after) {
-      pageInfo { hasNextPage } edges { cursor node { login } } } } }`,
-    followedLive: `query { currentUser { followedLiveUsers(first: ${FOLLOWED_PAGE}) {
-      edges { node { login } } } } }`,
+    account: 'query { currentUser { login } }',
+    // Twitch answers "service error" to a list of follows asked without an order.
+    followsOfUser: `query($login: String!, $first: Int!, $after: Cursor) { user(login: $login) {
+      follows(first: $first, after: $after, order: DESC) { ${LOGINS} } } }`,
+    followsOfAccount: `query($first: Int!, $after: Cursor) { currentUser {
+      follows(first: $first, after: $after, order: DESC) { ${LOGINS} } } }`,
+    followedLive: `query($first: Int!, $after: Cursor) { currentUser {
+      followedLiveUsers(first: $first, after: $after,
+        includeRestricted: [SUB_ONLY_LIVE, OWL_ALL_ACCESS_PASS]) { ${LOGINS} } } }`,
+    column: `query($input: SideNavInput!) { sideNav(input: $input) { sections { edges { node { id
+      content { edges { node { ... on Stream { broadcaster { login } } ... on User { login } } } } } } } } }`,
   };
 
   let settings = { ...DEBLOAT_DEFAULTS };
@@ -44,9 +55,14 @@
   let view = null; // Our elements for the current page: { header, body, broadcasts, following }.
   // Followed channels: their logins, then what is shown of them.
   const followed = {
-    logins: [], users: [], at: 0, listAt: 0, busy: false, dirty: false, cacheRead: false, saved: '', error: '',
+    logins: [], users: [], at: 0, listAt: 0, busy: false, dirty: false, cacheRead: false, saved: '',
+    errorShown: false,
+    error: '', // Why no source gave the channels, shown on the page.
+    columnRead: false, // Twitch's own column gave channels.
+    partial: false, // The full list was refused: the left column completes it.
   };
   let expandClicks = 0;
+  let wideWindow = null; // { until, restore } once the window was announced as wide.
 
   function publish(page) {
     root.dataset.debloat = Object.keys(options).filter((k) => options[k]).join(' ');
@@ -75,15 +91,20 @@
     return node;
   }
 
-  async function query(name, variables, token) {
-    const response = await fetch('https://gql.twitch.tv/gql', {
+  // "likeTwitch" sends the request as the page itself does: from its own origin,
+  // with the device id of the site.
+  async function query(name, variables, token, likeTwitch = false) {
+    const sender = likeTwitch && typeof content !== 'undefined' ? content : window;
+    const device = likeTwitch && document.cookie.match(/(?:^|; )unique_id=([^;]+)/)?.[1];
+    const response = await sender.fetch('https://gql.twitch.tv/gql', {
       method: 'POST',
       credentials: 'omit',
-      headers: { 'Client-Id': CLIENT_ID, ...(token && { Authorization: `OAuth ${token}` }) },
+      headers: { 'Client-Id': CLIENT_ID,
+        ...(token && { Authorization: `OAuth ${token}` }), ...(device && { 'X-Device-Id': device }) },
       body: JSON.stringify({ query: QUERIES[name], variables }),
     });
     if (!response.ok) throw new Error(`Twitch a répondu ${response.status}`);
-    const { data, errors } = await response.json();
+    const { data, errors } = JSON.parse(await response.text());
     // Twitch may answer with an error and a result where only a part is missing:
     // the caller decides whether that part matters.
     const problem = errors?.[0]?.message;
@@ -321,7 +342,8 @@
     const liveGrid = el('div', 'debloat-live', ...cards);
     const offlineList = el('div', 'debloat-chips', ...chips);
     // The error stays readable on the page: a phone has no console.
-    let note = followed.error && `Liste de tes chaînes suivies incomplète (${followed.error}).`;
+    // The left column gets a moment to make up for a refused request.
+    let note = followed.error && Date.now() > ERROR_FROM && `Liste de tes chaînes suivies incomplète (${followed.error}).`;
     if (!note && !followed.users.length) note = 'Chargement…';
     const notes = note ? [el('p', 'debloat-status', note)] : [];
     if (view.live) { // Home page: "Regarder la suite" sits between the two.
@@ -336,23 +358,69 @@
     }
   }
 
-  async function followsOfAccount(token) {
+  // Follows a paginated list of channels; "pick" finds it in the answer.
+  async function allLogins(name, variables, pick, token, likeTwitch) {
     const logins = [];
     let after = null;
     while (logins.length < MAX_FOLLOWED) {
-      const { currentUser, problem } = await query('follows', { after }, token);
-      if (!currentUser?.follows) throw new Error(problem || 'compte non reconnu');
-      const { edges, pageInfo } = currentUser.follows;
+      const data = await query(name, { ...variables, after }, token, likeTwitch);
+      const list = pick(data);
+      if (!list || (data.problem && !list.edges?.length)) throw new Error(data.problem || 'réponse vide');
+      const edges = (list.edges || []).filter(Boolean);
       logins.push(...edges.map((edge) => edge.node?.login).filter(Boolean));
-      if (!pageInfo.hasNextPage || !edges.length) break;
+      if (!list.pageInfo?.hasNextPage || !edges.length) break;
       after = edges[edges.length - 1].cursor;
     }
     return logins;
   }
 
-  async function liveOfAccount(token) {
-    const { currentUser } = await query('followedLive', {}, token);
-    return (currentUser?.followedLiveUsers?.edges || []).map((edge) => edge.node?.login).filter(Boolean);
+  // Runs named ways one after the other until one gives channels.
+  async function firstWay(ways) {
+    const failures = [];
+    for (const [name, run] of Object.entries(ways)) {
+      try {
+        const logins = await run();
+        if (logins.length) return logins;
+        failures.push(`${name} : vide`);
+      } catch (error) {
+        failures.push(`${name} : ${error.message}`);
+      }
+    }
+    throw new Error(failures.join(' ; '));
+  }
+
+  function followsOfAccount(token) {
+    let login;
+    const ofUser = async (first, likeTwitch) => {
+      login ??= (await query('account', {}, token, likeTwitch)).currentUser?.login;
+      if (!login) throw new Error('compte non reconnu');
+      return allLogins('followsOfUser', { login, first }, (d) => d.user?.follows, token, likeTwitch);
+    };
+    return firstWay({
+      profil: () => ofUser(FOLLOWED_PAGE, false),
+      compte: () => allLogins('followsOfAccount', { first: FOLLOWED_PAGE }, (d) => d.currentUser?.follows, token),
+      site: () => ofUser(15, true), // Exactly what Twitch's own "Chaînes" tab asks.
+    });
+  }
+
+  function liveOfAccount(token) {
+    const ask = (first, likeTwitch) => () => allLogins('followedLive', { first },
+      (d) => d.currentUser?.followedLiveUsers, token, likeTwitch);
+    return firstWay({ direct: ask(FOLLOWED_PAGE, false), 'direct site': ask(30, true) });
+  }
+
+  // The query that fills Twitch's left column, live and offline channels alike.
+  function columnOfAccount(token) {
+    const ask = (likeTwitch) => async () => {
+      const input = { recommendationContext: { platform: 'web', clientApp: 'twilight' }, followSortOrder: 'CCV' };
+      const { sideNav, problem } = await query('column', { input }, token, likeTwitch);
+      const sections = (sideNav?.sections?.edges || []).map((edge) => edge?.node)
+        .filter((section) => section?.id?.includes('followed-channels'));
+      if (!sections.length) throw new Error(problem || 'section absente');
+      return sections.flatMap((section) => section.content?.edges || [])
+        .map((edge) => edge?.node?.login || edge?.node?.broadcaster?.login).filter(Boolean);
+    };
+    return firstWay({ colonne: ask(false), 'colonne site': ask(true) });
   }
 
   function addLogins(logins) {
@@ -379,18 +447,46 @@
   }
 
   async function loadFollowedList(token) {
-    const [list, live] = await Promise.allSettled([followsOfAccount(token), liveOfAccount(token)]);
-    if (list.status === 'fulfilled') {
-      followed.logins = list.value;
-      followed.error = '';
-    } else {
-      followed.error = list.reason.message;
-      if (live.status === 'fulfilled') addLogins(live.value);
+    const [full, column, live] = await Promise.allSettled(
+      [followsOfAccount(token), columnOfAccount(token), liveOfAccount(token)]);
+    followed.error = '';
+    followed.partial = full.status === 'rejected';
+    if (!followed.partial) {
+      followed.logins = [...new Set(full.value)];
+      return;
     }
+    console.warn('[Debloated Twitch]', full.reason, column, live);
+    addLogins([...(live.value || []), ...(column.value || [])]);
+    if (column.reason && !followed.columnRead) {
+      followed.error = [full, column, live].filter((way) => way.reason)
+        .map((way) => way.reason.message).join(' ; ');
+    }
+  }
+
+  // Under 1200 px, such as on a phone, Twitch folds its column and removes the
+  // arrow that unfolds it. For a moment, the page is told that the window is
+  // wide; nothing changes on screen, since the column is hidden.
+  function announceWideWindow() {
+    const page = window.wrappedJSObject;
+    if (wideWindow || !page || page.innerWidth >= 1200) return;
+    const original = page.Object.getOwnPropertyDescriptor(page, 'innerWidth');
+    page.Object.defineProperty(page, 'innerWidth',
+      cloneInto({ configurable: true, get: () => WIDE_WINDOW }, page, { cloneFunctions: true }));
+    wideWindow = {
+      until: Date.now() + WIDE_WINDOW_MS,
+      restore() {
+        wideWindow.restore = null;
+        page.Object.defineProperty(page, 'innerWidth', original);
+        window.dispatchEvent(new Event('resize'));
+      },
+    };
+    window.dispatchEvent(new Event('resize'));
   }
 
   // Unfolds the column, then its "Afficher plus", one step at each call.
   function columnLogins() {
+    if (document.querySelector('.side-nav--collapsed')) announceWideWindow();
+    if (wideWindow?.restore && Date.now() > wideWindow.until) wideWindow.restore();
     const links = followedLinks();
     const more = links.length
       ? links[0].closest('.side-nav-section')?.querySelector('[data-test-selector="ShowMore"]')
@@ -399,7 +495,12 @@
       expandClicks += 1;
       more.click();
     }
-    return [...new Set(links.map(loginOf))].slice(0, MAX_FOLLOWED);
+    const logins = [...new Set(links.map(loginOf))].slice(0, MAX_FOLLOWED);
+    if (logins.length) {
+      followed.columnRead = true;
+      followed.error = '';
+    }
+    return logins;
   }
 
   async function refreshFollowed() {
@@ -424,7 +525,11 @@
   }
 
   async function updateFollowed() {
-    if (followed.error || !accountToken()) addLogins(columnLogins());
+    if (followed.partial || !accountToken()) addLogins(columnLogins());
+    if (followed.error && !followed.errorShown && Date.now() > ERROR_FROM) {
+      followed.errorShown = true;
+      renderFollowed();
+    }
     const stale = Date.now() - followed.at > REFRESH_MS && !(document.hidden && followed.at);
     if (followed.busy || !(followed.dirty || stale)) return;
     followed.busy = true;
@@ -556,6 +661,7 @@
 
   function stop() {
     stopped = true;
+    wideWindow?.restore?.();
     clearInterval(timer);
     removeView();
     powerSwitch.remove();
