@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parsePage, formatDuration, formatAge, formatViews } = require('../src/lib.js');
+const { parsePage, formatLength, formatAge, formatViewers, watchState } = require('../src/lib.js');
 
 test('parsePage recognises channels and videos only', () => {
   assert.deepEqual(parsePage('/Some_Streamer'), { type: 'channel', login: 'some_streamer' });
@@ -12,9 +12,18 @@ test('parsePage recognises channels and videos only', () => {
   }
 });
 
-test('formatDuration', () => {
-  assert.equal(formatDuration(16097), '4:28:17');
-  assert.equal(formatDuration(65), '1:05');
+test('formatLength', () => {
+  assert.equal(formatLength(16097), '4 h 28');
+  assert.equal(formatLength(3600), '1 h 00');
+  assert.equal(formatLength(3599), '1 h 00');
+  assert.equal(formatLength(65), '1 min');
+});
+
+test('watchState', () => {
+  assert.equal(watchState(undefined, 7200).state, 'new');
+  assert.equal(watchState(20, 7200).state, 'new');
+  assert.deepEqual(watchState(3600, 7200), { state: 'started', ratio: 0.5, text: 'Commencé, reste 1 h 00' });
+  assert.equal(watchState(7100, 7200).state, 'done');
 });
 
 test('formatAge counts calendar days', () => {
@@ -24,10 +33,11 @@ test('formatAge counts calendar days', () => {
   assert.equal(age(2026, 11, 26, 9, 0), 'il y a 11 h');
   assert.equal(age(2026, 11, 25, 9, 0), 'hier');
   assert.equal(age(2026, 11, 23, 23, 0), 'il y a 3 jours');
-  assert.equal(age(2026, 10, 2, 9, 0), '2 nov. 2026');
+  assert.equal(age(2026, 10, 2, 9, 0), '2 nov.');
+  assert.equal(age(2025, 10, 2, 9, 0), '2 nov. 2025');
 });
 
-test('formatViews', () => {
-  assert.equal(formatViews(1), '1 vue');
-  assert.match(formatViews(45249), /^45,2\sk vues$/);
+test('formatViewers', () => {
+  assert.equal(formatViewers(1), '1 spectateur');
+  assert.match(formatViewers(45249), /^45,2\sk spectateurs$/);
 });

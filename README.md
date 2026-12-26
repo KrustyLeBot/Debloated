@@ -4,12 +4,15 @@ Twitch reduced to the essentials. A small Firefox extension that:
 
 - reduces the top bar to the logo, the streamer (with "Subscribe") and the search box;
 - keeps only the video, then the streamer's recent broadcasts, live or not;
+- shows for each broadcast its date, its length and whether you already started it;
 - moves the followed channels from the left column to the bottom of the page;
 - opens the followed channels instead of the Twitch front page;
 - hides the chat, the Twitch extensions drawn over the video and the clip features.
 
-Each point is a switch in the extension's toolbar popup. It never touches the
-video stream, so it can run next to an ad blocker.
+Each point is a switch in the extension's toolbar popup. The
+watch progress is read from your Twitch account with the session already open in
+the browser, and sent nowhere but Twitch. The extension never touches the video
+stream, so it can run next to an ad blocker.
 
 ## Install and updates
 

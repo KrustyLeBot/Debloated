@@ -43,8 +43,38 @@
 
 /* --- Channel and video pages: nothing of Twitch's below the video --- */
 [data-debloat~="page"]:is([data-debloat-page="channel"], [data-debloat-page="video"]) .channel-info-content > :not(#debloat-page),
-[data-debloat~="page"] .home-carousel-info {
+[data-debloat~="page"][data-debloat-page="channel"] .channel-root__player:has(.home-offline-hero),
+[data-debloat~="page"][data-debloat-page="channel"] .channel-root:has(.home-offline-hero) ~ .persistent-player {
   display: none !important;
+}
+
+/* Offline channel: close the gap left by Twitch's preview of the last broadcast. */
+[data-debloat~="page"][data-debloat-page="channel"] .channel-root:has(.home-offline-hero) {
+  background: none !important;
+}
+[data-debloat~="page"][data-debloat-page="channel"] .channel-root:has(.home-offline-hero) :is(.channel-root__info, .channel-info-content) {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* --- Search box --- */
+[data-debloat~="topbar"] .top-nav__search-container input {
+  border-radius: 18px 0 0 18px !important;
+}
+[data-debloat~="topbar"] .top-nav__search-container form button {
+  border-radius: 0 18px 18px 0 !important;
+}
+
+/* --- Our colours: the streamer's own one, made readable for text --- */
+#debloat-streamer,
+#debloat-page {
+  --accent: var(--debloat-accent, #9147ff);
+  --accent-text: color-mix(in oklab, var(--accent) 45%, var(--color-text-base, #efeff1));
+  --surface: color-mix(in oklab, var(--color-text-base, #efeff1) 8%, transparent);
+  --muted: var(--color-text-alt-2, #adadb8);
+  color: var(--color-text-base, #efeff1);
 }
 
 /* --- Our streamer block, in the top bar --- */
@@ -53,7 +83,6 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  color: var(--color-text-base, #efeff1);
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
@@ -61,126 +90,223 @@
 #debloat-streamer .debloat-pill {
   display: flex;
   align-items: center;
-  height: 36px;
-  overflow: hidden;
-  border-radius: 18px;
-  background: var(--color-background-alt-2, #26262c);
+  height: 38px;
+  padding: 0 3px;
+  border-radius: 19px;
+  background: var(--surface);
 }
+#debloat-streamer a { text-decoration: none; }
 #debloat-streamer .debloat-name {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px 0 3px;
+  gap: 9px;
+  padding-right: 12px;
   color: inherit;
-  text-decoration: none;
+  font-size: 15px;
 }
 #debloat-streamer .debloat-name img {
-  width: 30px;
-  height: 30px;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 2px;
+  border: 2px solid var(--accent);
   border-radius: 50%;
 }
-#debloat-streamer .debloat-subscribe {
-  align-self: stretch;
-  padding: 0 14px;
-  background: #9147ff;
-  color: #fff;
-  line-height: 36px;
-  text-decoration: none;
-}
-#debloat-streamer .debloat-subscribe:hover { background: #772ce8; }
+#debloat-streamer .debloat-subscribe,
 #debloat-streamer .debloat-follow:not([hidden]) {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 18px;
-  background: var(--color-background-alt-2, #26262c);
-  color: inherit;
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 16px;
+  color: #fff;
   font-weight: 600;
+  line-height: 32px;
   cursor: pointer;
+}
+#debloat-streamer .debloat-subscribe { background: linear-gradient(120deg, #9147ff, #6a26d9); }
+#debloat-streamer .debloat-subscribe:hover { filter: brightness(1.15); }
+#debloat-streamer .debloat-follow:not([hidden]) {
+  background: var(--surface);
+  color: inherit;
 }
 
 /* --- Our page, below the video --- */
 #debloat-page {
   box-sizing: border-box;
   width: 100%;
-  padding: 20px 30px 40px;
-  color: var(--color-text-base, #efeff1);
+  min-height: 60vh;
+  padding: 26px 32px 56px;
+  background: radial-gradient(90% 420px at 15% 0, color-mix(in oklab, var(--accent) 24%, transparent), transparent);
 }
-#debloat-page section + section:not(:empty) { margin-top: 36px; }
+#debloat-page a { color: inherit; text-decoration: none; }
+#debloat-page section + section:not(:empty) { margin-top: 42px; }
 #debloat-page .debloat-heading {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 14px;
+  margin-bottom: 14px;
 }
 #debloat-page h2 {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -.01em;
 }
 #debloat-page .debloat-heading a,
 #debloat-page .debloat-retry {
-  color: var(--color-text-link, #bf94ff);
+  color: var(--accent-text);
   font-size: 13px;
+  font-weight: 600;
 }
-#debloat-page .debloat-retry {
-  text-decoration: underline;
-  cursor: pointer;
-}
-#debloat-page .debloat-details {
-  color: var(--color-text-alt-2, #adadb8);
-  font-size: 13px;
-}
-#debloat-page .debloat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 20px 12px;
-}
-#debloat-page .debloat-live { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
-#debloat-page .debloat-card {
-  min-width: 0;
-  color: inherit;
-  text-decoration: none;
-}
+#debloat-page .debloat-heading a:hover,
+#debloat-page .debloat-retry { text-decoration: underline; }
+#debloat-page .debloat-retry { cursor: pointer; }
+#debloat-page .debloat-status { color: var(--muted); font-size: 14px; }
+
+/* Cards, shared by broadcasts and live channels. */
+#debloat-page .debloat-card { min-width: 0; }
 #debloat-page .debloat-thumb {
   position: relative;
   aspect-ratio: 16 / 9;
-  margin-bottom: 8px;
   overflow: hidden;
-  border-radius: 6px;
-  background: var(--color-background-alt-2, #26262c);
+  border-radius: 14px;
+  background: var(--surface);
+  color: #fff;
+  transition: box-shadow .2s;
 }
-#debloat-page .debloat-thumb img {
+#debloat-page .debloat-thumb > img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform .35s;
 }
-#debloat-page .debloat-card:hover .debloat-thumb,
-#debloat-page .debloat-card:focus-visible .debloat-thumb {
-  outline: 2px solid var(--color-text-link, #bf94ff);
-}
-#debloat-page .debloat-badge {
+#debloat-page .debloat-shade {
   position: absolute;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgb(0 0 0 / 70%);
-  color: #fff;
-  font-size: 12px;
+  inset: 0;
+  background: linear-gradient(transparent 35%, rgb(0 0 0 / 88%));
 }
-#debloat-page .debloat-top-left { top: 8px; left: 8px; }
-#debloat-page .debloat-bottom-left { bottom: 8px; left: 8px; }
-#debloat-page .debloat-bottom-right { right: 8px; bottom: 8px; }
-#debloat-page .debloat-live .debloat-top-left {
-  background: #eb0400;
-  font-weight: 600;
+#debloat-page .debloat-card:is(:hover, :focus-visible) .debloat-thumb {
+  box-shadow: 0 0 0 2px var(--accent-text), 0 10px 30px color-mix(in oklab, var(--accent) 45%, transparent);
 }
+#debloat-page .debloat-card:is(:hover, :focus-visible) .debloat-thumb > img { transform: scale(1.06); }
+
+/* Recent broadcasts: one line that scrolls to the right. */
+#debloat-page .debloat-carousel {
+  position: relative;
+  margin: 0 -32px;
+}
+#debloat-page .debloat-track {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 4px 32px 24px;
+  scroll-padding: 0 32px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+#debloat-page .debloat-track .debloat-card {
+  flex: 0 0 236px;
+  scroll-snap-align: start;
+}
+#debloat-page .debloat-facts {
+  position: absolute;
+  right: 12px;
+  bottom: 13px;
+  left: 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+#debloat-page .debloat-facts strong { font-size: 18px; font-weight: 700; }
+#debloat-page .debloat-facts span { font-size: 14px; font-weight: 600; }
 #debloat-page .debloat-title {
+  margin-top: 9px;
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--muted);
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#debloat-page .debloat-card:hover .debloat-title { color: var(--color-text-link, #bf94ff); }
+#debloat-page .debloat-state,
+#debloat-page .debloat-viewers {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 65%);
+  font-size: 12px;
+  font-weight: 600;
+}
+#debloat-page .debloat-state:empty { display: none; }
+#debloat-page .debloat-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 5px;
+  background: #a970ff;
+}
+#debloat-page [data-state="started"] .debloat-state { background: #7c2cf5; }
+#debloat-page [data-state="started"] .debloat-thumb { outline: 2px solid #a970ff; }
+#debloat-page [data-state="done"] .debloat-thumb > img { filter: grayscale(1); opacity: .4; }
+#debloat-page [data-state="done"] .debloat-state::before { content: "✓ "; }
+#debloat-page .debloat-arrow:not([hidden]) {
+  position: absolute;
+  top: 48px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 55%);
+  color: #18181b;
+  font-size: 28px;
+  line-height: 38px;
+  text-align: center;
+  cursor: pointer;
+  transition: transform .15s;
+}
+#debloat-page .debloat-arrow:hover { transform: scale(1.1); }
+#debloat-page .debloat-previous { left: 12px; }
+#debloat-page .debloat-next { right: 12px; }
+
+/* Followed channels: live ones as pictures, the others as chips. */
+#debloat-page .debloat-live {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 14px;
+}
+#debloat-page .debloat-viewers::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #ff3b30;
+  content: "";
+}
+#debloat-page .debloat-who {
+  position: absolute;
+  right: 12px;
+  bottom: 11px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#debloat-page .debloat-who img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+#debloat-page .debloat-who div { min-width: 0; }
+#debloat-page .debloat-who :is(strong, span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#debloat-page .debloat-who strong { font-size: 15px; font-weight: 700; }
+#debloat-page .debloat-who span { font-size: 12px; opacity: .85; }
 #debloat-page .debloat-chips {
   display: flex;
   flex-wrap: wrap;
@@ -191,17 +317,23 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 3px 12px 3px 3px;
-  border-radius: 16px;
-  background: var(--color-background-alt-2, #26262c);
-  color: var(--color-text-alt-2, #adadb8);
+  padding: 4px 14px 4px 4px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--muted);
   font-size: 13px;
-  text-decoration: none;
+  transition: background .15s;
 }
-#debloat-page .debloat-chip:hover { color: var(--color-text-base, #efeff1); }
+#debloat-page .debloat-chip:hover {
+  background: color-mix(in oklab, var(--accent) 35%, transparent);
+  color: var(--color-text-base, #efeff1);
+}
 #debloat-page .debloat-chip img {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  filter: grayscale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #debloat-page * { transition: none !important; }
 }

@@ -21,12 +21,13 @@ const DebloatLib = (() => {
     return null;
   }
 
-  function formatDuration(seconds) {
-    const pad = (n) => String(n).padStart(2, '0');
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  const pad = (n) => String(n).padStart(2, '0');
+
+  // "3 h 30", "45 min"
+  function formatLength(seconds) {
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    if (minutes < 60) return `${minutes} min`;
+    return `${Math.floor(minutes / 60)} h ${pad(minutes % 60)}`;
   }
 
   // Counts calendar days, so that "hier" always means yesterday.
@@ -39,14 +40,23 @@ const DebloatLib = (() => {
     if (days < 1) return `il y a ${Math.floor(minutes / 60)} h`;
     if (days === 1) return 'hier';
     if (days < 7) return `il y a ${days} jours`;
-    return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+    const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric';
+    return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year });
   }
 
   const compact = (n) => new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
-  const formatViews = (n) => `${compact(n)} ${n < 2 ? 'vue' : 'vues'}`;
   const formatViewers = (n) => `${compact(n)} ${n < 2 ? 'spectateur' : 'spectateurs'}`;
 
-  return { parsePage, formatDuration, formatAge, formatViews, formatViewers };
+  // How far a broadcast was watched. Less than a minute is not "started", and
+  // the last 5 % are usually the end screen.
+  function watchState(position, length) {
+    if (!(position >= 60) || !length) return { state: 'new', ratio: 0, text: 'Pas commencé' };
+    const ratio = Math.min(1, position / length);
+    if (ratio >= 0.95) return { state: 'done', ratio: 1, text: 'Déjà vu' };
+    return { state: 'started', ratio, text: `Commencé, reste ${formatLength(length - position)}` };
+  }
+
+  return { parsePage, formatLength, formatAge, formatViewers, watchState };
 })();
 
 if (typeof module !== 'undefined') module.exports = DebloatLib;
