@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parsePage, formatLength, formatAge, formatViewers, watchState } = require('../src/lib.js');
+const { parsePage, formatLength, formatAge, formatViewers, watchState } = require('../src/twitch/lib.js');
 
 test('parsePage recognises our pages only', () => {
   assert.deepEqual(parsePage('/'), { type: 'home' });

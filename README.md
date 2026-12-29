@@ -1,27 +1,46 @@
-# Debloated Twitch
+# Debloated
 
-Twitch reduced to the essentials. A small Firefox extension that:
+A small Firefox extension that reduces websites to the essentials, on desktop and
+Android. Every point below is a switch in the extension's toolbar popup.
+
+## YouTube
+
+No Short is ever shown, on the desktop and mobile sites:
+
+- Shorts are hidden in the front page, subscriptions, search, history, suggestions,
+  channels, playlists and notifications;
+- the Shorts button, channel tab and search filter are hidden;
+- a link that opens a Short directly leads to the front page instead, and links to
+  Shorts inside YouTube do nothing.
+
+## Twitch
 
 - reduces the top bar to the logo, the streamer (with "Subscribe") and the search box;
 - keeps only the video, then the streamer's recent broadcasts, live or not;
+- shows the title of the live stream, below the video and in the list of live channels;
 - shows for each broadcast its date, its length and whether you already started it;
 - moves the followed channels from the left column to the bottom of the page;
 - replaces the front page with the followed channels that are live, the videos to
   resume, then the followed channels that are offline;
 - hides the chat, the Twitch extensions drawn over the video and the clip features.
 
-A switch at the right of Twitch's top bar turns everything off and back on.
-Each point is also a switch in the extension's toolbar popup. The
-watch progress and the followed channels are read from your Twitch account with the session already open in
-the browser, which is sent nowhere but Twitch. The extension never touches the video
-stream, so it can run next to an ad blocker.
+A switch at the right of Twitch's top bar turns the Twitch part off and back on. The
+watch progress and the followed channels are read from your Twitch account with the
+session already open in the browser, which is sent nowhere but Twitch. The extension
+never touches the video stream, so it can run next to an ad blocker.
 
 ## Install and updates
 
-Open `debloated-twitch.xpi` from the latest release in Firefox (142 or newer). Firefox then
-checks the release's `updates.json` about once a day and updates by itself.
-The repository must stay public and keep its name: installed copies look for
-updates at the address they were built with.
+Open `debloated.xpi` from the latest release in Firefox (142 or newer). Firefox then
+checks the release's `updates.json` about once a day and updates by itself. When a
+version covers a new site, Firefox asks for permission before it installs it.
+
+Installed copies look for updates at the address they were built with. GitHub redirects
+the addresses of a renamed repository, as long as no other repository takes the old
+name (`DebloatedTwitch`). The repository must stay public.
+
+The add-on id, `debloated-twitch@krustylebot`, dates from when Twitch was the only site.
+Never change it: Firefox would see another extension and stop updating the installed one.
 
 ## Release setup (once)
 
@@ -38,6 +57,9 @@ Without the secrets, CI only produces an unsigned package.
 `npm install`, then `npm run build && npm start` opens Firefox with the extension.
 `npm test` runs the unit tests and `npm run lint` checks the built extension.
 
-- `src/debloated-twitch.css`: what is hidden. Fix selectors here when Twitch changes its site.
-- `src/content.js`: the streamer block, recent broadcasts and followed channels.
-- `src/options.js`: the list of switches.
+- `src/options.js`: the switches of every site.
+- `src/<site>/style.css`: what is hidden. Fix selectors here when a site changes.
+- `src/<site>/content.js`: what CSS cannot do.
+
+To add a site: a folder in `src/`, an entry in `src/options.js` and a content script in
+`src/manifest.json`.

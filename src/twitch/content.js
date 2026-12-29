@@ -1,7 +1,8 @@
-// Hiding is done by debloated-twitch.css; this script publishes which rules are
+// Hiding is done by style.css; this script publishes which rules are
 // active on <html> and adds what Twitch lacks: the streamer in the top bar, then
 // the recent broadcasts and the followed channels below the video.
 (() => {
+  const { DEFAULTS } = DEBLOAT_SITES.twitch;
   const { parsePage, formatLength, formatAge, formatViewers, watchState } = DebloatLib;
   const root = document.documentElement;
 
@@ -17,7 +18,7 @@
   const WIDE_WINDOW = 2560;
   const WIDE_WINDOW_MS = 20000;
 
-  const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex stream { id }
+  const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex stream { id title }
     videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
       edges { node { id title status publishedAt lengthSeconds
         previewThumbnailURL(width: 440, height: 248) } } }`;
@@ -34,7 +35,7 @@
       edges { history { position } node { id title status publishedAt lengthSeconds
         previewThumbnailURL(width: 440, height: 248)
         owner { displayName profileImageURL(width: 70) } } } } } }`,
-    live: `query($login: String!) { user(login: $login) { stream { id } } }`,
+    live: `query($login: String!) { user(login: $login) { stream { id title } } }`,
     followed: `query($logins: [String!]!) { users(logins: $logins) { ${FOLLOWED} } }`,
     account: 'query { currentUser { login } }',
     // Twitch answers "service error" to a list of follows asked without an order.
@@ -49,7 +50,7 @@
       content { edges { node { ... on Stream { broadcaster { login } } ... on User { login } } } } } } } } }`,
   };
 
-  let settings = { ...DEBLOAT_DEFAULTS };
+  let settings = { ...DEFAULTS };
   let options = settings; // What applies now: nothing when the extension is switched off.
   let pageKey = null;
   let view = null; // Our elements for the current page: { header, body, broadcasts, following }.
@@ -157,7 +158,7 @@
 
   // --- Streamer and recent broadcasts ---
 
-  function showStreamer(header, user) {
+  function showStreamer({ header, streamTitle }, user) {
     const subscribe = link('debloat-subscribe', `/subs/${user.login}`, "S'abonner");
     subscribe.target = '_blank'; // Keep the video playing.
     const follow = el('button', 'debloat-follow', 'Suivre');
@@ -172,23 +173,24 @@
       follow,
     );
     header.dataset.login = user.login;
-    setLive(header, user);
+    setLive({ header, streamTitle }, user);
   }
 
-  function setLive(header, user) {
+  function setLive({ header, streamTitle }, user) {
+    streamTitle.textContent = user?.stream?.title || '';
     header.classList.toggle('debloat-is-live', Boolean(user?.stream));
     header.dataset.checked = Date.now();
   }
 
   // A stream can start or end while the page stays open.
-  async function refreshLive({ header }) {
+  async function refreshLive({ header, streamTitle }) {
     const { login, checked } = header.dataset;
     if (!login || document.hidden || Date.now() - checked < REFRESH_MS) return;
     header.dataset.checked = Date.now();
     try {
-      setLive(header, (await query('live', { login })).user);
+      setLive({ header, streamTitle }, (await query('live', { login })).user);
     } catch (error) {
-      console.warn('[Debloated Twitch]', error);
+      console.warn('[Debloated]', error);
     }
   }
 
@@ -197,7 +199,7 @@
     return document.querySelector('.channel-info-content [data-a-target="follow-button"]');
   }
 
-  async function loadStreamer(page, { header, broadcasts }) {
+  async function loadStreamer(page, { header, streamTitle, broadcasts }) {
     const title = el('div', 'debloat-heading', el('h2', '', 'Diffusions récentes'));
     const status = el('p', 'debloat-status', 'Chargement…');
     broadcasts.replaceChildren(title, status);
@@ -205,7 +207,7 @@
       const data = await query(page.type, { key: page.login || page.id });
       const user = page.type === 'channel' ? data.user : data.video?.owner;
       if (!user) throw new Error('chaîne introuvable');
-      showStreamer(header, user);
+      showStreamer({ header, streamTitle }, user);
       // The streamer's own colour tints the page.
       if (/^[\da-f]{6}$/i.test(user.primaryColorHex || '')) {
         root.style.setProperty('--debloat-accent', `#${user.primaryColorHex}`);
@@ -225,7 +227,7 @@
     } catch (error) {
       const retry = el('button', 'debloat-retry', 'Réessayer');
       retry.type = 'button';
-      retry.addEventListener('click', () => loadStreamer(page, { header, broadcasts }));
+      retry.addEventListener('click', () => loadStreamer(page, { header, streamTitle, broadcasts }));
       status.replaceChildren(`Impossible de charger les diffusions récentes (${error.message}). `, retry);
     }
   }
@@ -253,7 +255,7 @@
         return Object.fromEntries(user.videos.edges
           .map(({ node }) => [node.id, node.self?.viewingHistory?.position]));
       } catch (error) {
-        console.warn('[Debloated Twitch]', error);
+        console.warn('[Debloated]', error);
       }
     }
     try {
@@ -335,7 +337,8 @@
       thumbnail(stream.previewImageURL,
         el('span', 'debloat-viewers', formatViewers(stream.viewersCount || 0)),
         el('div', 'debloat-who', image(profileImageURL),
-          el('div', '', el('strong', '', displayName), el('span', '', stream.game?.displayName || ''))))));
+          el('div', '', el('strong', '', displayName), el('span', '', stream.game?.displayName || '')))),
+      el('div', 'debloat-title', stream.title || '')));
     const chips = offline.map((u) => link('debloat-chip', `/${u.login}`, image(u.profileImageURL), u.displayName));
     for (const node of [...cards, ...chips]) node.addEventListener('click', openLikeTwitch);
     const heading = (text) => el('div', 'debloat-heading', el('h2', '', text));
@@ -455,7 +458,7 @@
       followed.logins = [...new Set(full.value)];
       return;
     }
-    console.warn('[Debloated Twitch]', full.reason, column, live);
+    console.warn('[Debloated]', full.reason, column, live);
     addLogins([...(live.value || []), ...(column.value || [])]);
     if (column.reason && !followed.columnRead) {
       followed.error = [full, column, live].filter((way) => way.reason)
@@ -537,7 +540,7 @@
     try {
       await refreshFollowed();
     } catch (error) { // Tried again at the next refresh.
-      console.warn('[Debloated Twitch]', error);
+      console.warn('[Debloated]', error);
       followed.error = error.message;
     }
     followed.busy = false;
@@ -573,9 +576,11 @@
     header.id = 'debloat-streamer';
     const broadcasts = el('section');
     const following = el('section');
-    const body = el('div', '', broadcasts, following);
+    const streamTitle = el('p', 'debloat-stream-title');
+    streamTitle.hidden = page.type !== 'channel'; // Not above a past broadcast.
+    const body = el('div', '', streamTitle, broadcasts, following);
     body.id = 'debloat-page';
-    view = { header, body, broadcasts, following };
+    view = { header, body, streamTitle, broadcasts, following };
     loadStreamer(page, view);
     if (options.following) renderFollowed();
   }
@@ -612,7 +617,7 @@
   powerSwitch.id = 'debloat-switch';
   powerSwitch.type = 'button';
   powerSwitch.setAttribute('role', 'switch');
-  powerSwitch.setAttribute('aria-label', 'Debloated Twitch');
+  powerSwitch.setAttribute('aria-label', 'Debloated sur Twitch');
   powerSwitch.addEventListener('click', () => browser.storage.local.set({ enabled: !settings.enabled }));
 
   function applySettings() {
@@ -620,7 +625,7 @@
       ? settings
       : Object.fromEntries(Object.keys(settings).map((key) => [key, false]));
     powerSwitch.setAttribute('aria-checked', settings.enabled);
-    powerSwitch.title = `Debloated Twitch : ${settings.enabled ? 'activé' : 'désactivé'}`;
+    powerSwitch.title = `Debloated sur Twitch : ${settings.enabled ? 'activé' : 'désactivé'}`;
   }
 
   // Twitch changes page without reloading and rebuilds its DOM at will, so
@@ -655,6 +660,7 @@
   // When the extension updates, Firefox starts the new version in the tabs that
   // are already open while the old one keeps running there: the old one must
   // leave, or both would draw their page.
+  // The event keeps its first name: versions from before the renaming listen to it.
   const TAKEOVER = 'debloated-twitch-takeover';
   let timer = null;
   let stopped = false;
@@ -680,9 +686,9 @@
   window.addEventListener('keydown', blockClipShortcut, true);
 
   browser.storage.onChanged.addListener((changes) => {
-    if (stopped) return;
+    if (stopped || !Object.keys(changes).some((key) => key in DEFAULTS)) return;
     for (const [key, { newValue }] of Object.entries(changes)) {
-      if (key in DEBLOAT_DEFAULTS) settings[key] = newValue ?? DEBLOAT_DEFAULTS[key];
+      if (key in DEFAULTS) settings[key] = newValue ?? DEFAULTS[key];
     }
     applySettings();
     if (options.following || view?.live) renderFollowed();
@@ -690,7 +696,7 @@
   });
 
   publish(parsePage(location.pathname)); // Defaults first, so that nothing flashes.
-  browser.storage.local.get(DEBLOAT_DEFAULTS).then((stored) => {
+  browser.storage.local.get(DEFAULTS).then((stored) => {
     if (stopped) return;
     settings = stored;
     applySettings();

@@ -205,6 +205,15 @@
 #debloat-page .debloat-retry { cursor: pointer; }
 #debloat-page .debloat-status { color: var(--muted); font-size: 14px; }
 
+/* Title of the stream being watched. */
+#debloat-page .debloat-stream-title:not([hidden], :empty) {
+  margin-bottom: 30px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 /* Cards, shared by broadcasts and live channels. */
 #debloat-page .debloat-card { min-width: 0; }
 #debloat-page .debloat-thumb {
@@ -331,6 +340,13 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
   gap: 14px;
+}
+/* Two lines: the end of a cut title cannot be read on a phone. */
+#debloat-page .debloat-live .debloat-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
 }
 #debloat-page .debloat-viewers::before {
   display: inline-block;

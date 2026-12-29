@@ -1,15 +1,29 @@
-// Every feature is a switch. The key is also the token that debloated-twitch.css
-// looks for in <html data-debloat="...">. All switches are on by default.
-const DEBLOAT_OPTIONS = [
-  { key: 'enabled', label: 'Extension activée' },
-  { key: 'topbar', label: 'Barre du haut : seulement la recherche' },
-  { key: 'page', label: 'Page épurée : le streamer, sa vidéo, ses diffusions récentes' },
-  { key: 'following', label: 'Chaînes suivies en bas de page, sans colonne de gauche' },
-  { key: 'home', label: 'Accueil : lives suivis, regarder la suite, chaînes hors ligne' },
-  { key: 'progress', label: 'Lire ma progression et mes suivis avec mon compte Twitch' },
-  { key: 'chat', label: 'Masquer le chat' },
-  { key: 'extensions', label: 'Masquer les extensions sur la vidéo' },
-  { key: 'clips', label: 'Masquer les clips' },
-];
+// Every feature is a switch, grouped by site. The key is where the choice is
+// stored and the token that the site's style.css looks for in
+// <html data-debloat="...">, so it is unique across sites. All are on by default.
+const DEBLOAT_SITES = {
+  twitch: {
+    name: 'Twitch',
+    options: [
+      { key: 'enabled', label: 'Activé sur Twitch' },
+      { key: 'topbar', label: 'Barre du haut : seulement la recherche' },
+      { key: 'page', label: 'Page épurée : le streamer, sa vidéo, ses diffusions récentes' },
+      { key: 'following', label: 'Chaînes suivies en bas de page, sans colonne de gauche' },
+      { key: 'home', label: 'Accueil : lives suivis, regarder la suite, chaînes hors ligne' },
+      { key: 'progress', label: 'Lire ma progression et mes suivis avec mon compte Twitch' },
+      { key: 'chat', label: 'Masquer le chat' },
+      { key: 'extensions', label: 'Masquer les extensions sur la vidéo' },
+      { key: 'clips', label: 'Masquer les clips' },
+    ],
+  },
+  youtube: {
+    name: 'YouTube',
+    options: [
+      { key: 'shorts', label: 'Masquer tous les Shorts' },
+    ],
+  },
+};
 
-const DEBLOAT_DEFAULTS = Object.fromEntries(DEBLOAT_OPTIONS.map((o) => [o.key, true]));
+for (const site of Object.values(DEBLOAT_SITES)) {
+  site.DEFAULTS = Object.fromEntries(site.options.map((o) => [o.key, true]));
+}

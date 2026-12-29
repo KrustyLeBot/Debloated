@@ -1,20 +1,26 @@
 {
   "manifest_version": 2,
-  "name": "Debloated Twitch",
+  "name": "Debloated",
   "version": "1.0.0",
-  "description": "Twitch réduit à l'essentiel : un streamer, sa vidéo, ses diffusions récentes et tes chaînes suivies.",
+  "description": "Les sites réduits à l'essentiel. Twitch : un streamer, sa vidéo, ses diffusions. YouTube : plus aucun Short.",
   "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
   "permissions": ["storage", "https://gql.twitch.tv/*"],
   "content_scripts": [
     {
       "matches": ["https://www.twitch.tv/*"],
-      "css": ["debloated-twitch.css"],
-      "js": ["lib.js", "options.js", "content.js"],
+      "css": ["twitch/style.css"],
+      "js": ["options.js", "twitch/lib.js", "twitch/content.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+      "css": ["youtube/style.css"],
+      "js": ["options.js", "youtube/lib.js", "youtube/content.js"],
       "run_at": "document_start"
     }
   ],
   "browser_action": {
-    "default_title": "Debloated Twitch",
+    "default_title": "Debloated",
     "default_icon": "icons/icon.svg",
     "default_popup": "popup.html"
   },

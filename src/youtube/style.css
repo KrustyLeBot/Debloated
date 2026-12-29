@@ -1,0 +1,58 @@
+/* A Short is recognised by its link (/shorts/<id>) wherever possible, because
+   YouTube renames its elements often. "ytd-" is the desktop site, "ytm-" the
+   mobile one, "-view-model" is common to both. */
+
+/* --- Whole shelves of Shorts --- */
+[data-debloat~="shorts"] :is(
+  ytd-reel-shelf-renderer,
+  ytm-reel-shelf-renderer,
+  ytd-rich-shelf-renderer[is-shorts],
+  ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts], ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+  ytm-rich-section-renderer:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+  grid-shelf-view-model:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, a[href*="/shorts/"])
+) {
+  display: none !important;
+}
+
+/* --- Single Shorts among videos: feeds, search, history, suggestions, playlists,
+       notifications, posts, end screen --- */
+[data-debloat~="shorts"] :is(
+  ytm-shorts-lockup-view-model,
+  ytm-shorts-lockup-view-model-v2,
+  :is(
+    ytd-rich-item-renderer,
+    ytd-video-renderer,
+    ytd-grid-video-renderer,
+    ytd-compact-video-renderer,
+    ytd-playlist-video-renderer,
+    ytd-notification-renderer,
+    yt-lockup-view-model,
+    ytm-rich-item-renderer,
+    ytm-video-with-context-renderer,
+    ytm-compact-video-renderer,
+    ytm-playlist-video-renderer,
+    ytm-notification-renderer,
+    .ytp-ce-element
+  ):has(a[href*="/shorts/"], [overlay-style="SHORTS"], [data-style="SHORTS"]),
+  a.ytp-videowall-still[href*="/shorts/"],
+  a.ytp-modern-videowall-still[href*="/shorts/"]
+) {
+  display: none !important;
+}
+
+/* --- Ways in: left menu, bottom bar of the mobile site, tabs, filters ---
+   data-debloat-shorts is set by content.js on what only its text identifies. */
+[data-debloat~="shorts"] :is(
+  ytd-guide-entry-renderer:has(a[title="Shorts"]),
+  ytd-mini-guide-entry-renderer:has(a[title="Shorts"]),
+  ytm-pivot-bar-item-renderer:has(.pivot-shorts),
+  yt-tab-shape[tab-title="Shorts"],
+  [data-debloat-shorts]
+) {
+  display: none !important;
+}
+
+/* --- The Shorts player, for the moment it takes to leave it --- */
+[data-debloat~="shorts"][data-debloat-page="shorts"] body {
+  visibility: hidden !important;
+}

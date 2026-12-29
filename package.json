@@ -1,10 +1,10 @@
 {
-  "name": "debloated-twitch",
+  "name": "debloated",
   "private": true,
   "scripts": {
     "build": "node scripts/build.mjs",
     "lint": "web-ext lint --source-dir dist --self-hosted --warnings-as-errors",
-    "start": "web-ext run --source-dir dist --start-url https://www.twitch.tv",
+    "start": "web-ext run --source-dir dist --start-url https://www.twitch.tv --start-url https://www.youtube.com",
     "test": "node --test"
   },
   "devDependencies": {
