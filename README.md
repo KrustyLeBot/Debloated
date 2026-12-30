@@ -16,9 +16,10 @@ No Short is ever shown, on the desktop and mobile sites:
 On the desktop site, only the useful parts of the page are kept:
 
 - the top bar loses the microphone, "Create" and the notifications;
+- the left bar keeps the front page, the history (in place of "You") and the subscriptions;
 - "Share" is the only button left below a video, next to "Subscribe";
-- the description (with the views and the date), the filters above the suggested videos
-  and the comments are hidden. Comments are hidden on the mobile site too.
+- the description (with the views and the date), the filters of the front page and
+  of the suggested videos, and the comments are hidden. Comments are hidden on the mobile site too.
 
 Each of these has its own switch in the extension's popup.
 

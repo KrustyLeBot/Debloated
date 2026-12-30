@@ -43,8 +43,9 @@
 /* --- Ways in: left menu, bottom bar of the mobile site, tabs, filters ---
    data-debloat-shorts is set by content.js on what only its text identifies. */
 [data-debloat~="shorts"] :is(
-  ytd-guide-entry-renderer:has(a[title="Shorts"]),
-  ytd-mini-guide-entry-renderer:has(a[title="Shorts"]),
+  :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):has(
+    a:is([title="Shorts"], [aria-label="Shorts"], [href^="/shorts"])
+  ),
   ytm-pivot-bar-item-renderer:has(.pivot-shorts),
   yt-tab-shape[tab-title="Shorts"],
   [data-debloat-shorts]
@@ -89,9 +90,100 @@
   display: none !important;
 }
 
-/* --- Filters above the suggested videos --- */
-[data-debloat~="yt-chips"] #related :is(yt-related-chip-cloud-renderer, yt-chip-cloud-renderer) {
+/* --- Filters above the suggested videos and on the front page --- */
+[data-debloat~="yt-chips"] :is(
+  #related :is(yt-related-chip-cloud-renderer, yt-chip-cloud-renderer),
+  ytd-browse[page-subtype="home"] #header
+) {
   display: none !important;
+}
+
+/* The top bar's backdrop is taller on pages that have filters. */
+[data-debloat~="yt-chips"] ytd-app:has(ytd-browse[page-subtype="home"][role="main"]) #frosted-glass.with-chipbar {
+  height: 56px !important;
+}
+
+/* --- Left bar: front page, history, subscriptions ---
+   content.js marks the other entries and adds the history before "You". */
+[data-debloat~="yt-sidebar"] [data-debloat-extra],
+html:not([data-debloat~="yt-sidebar"]) .debloat-history {
+  display: none !important;
+}
+
+.debloat-history {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  flex: none;
+  container-type: inline-size;
+  color: var(--yt-spec-text-primary, currentColor);
+  text-decoration: none;
+}
+
+.debloat-history div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 48px;
+  height: 40px;
+  margin: 0 auto 2px;
+  border-radius: 20px;
+}
+
+.debloat-history:hover div,
+.debloat-history[data-active] div {
+  background: var(--yt-spec-badge-chip-background, rgba(128, 128, 128, 0.2));
+}
+
+.debloat-history svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.debloat-history[data-active] svg {
+  stroke-width: 2.4;
+}
+
+.debloat-history span {
+  display: none;
+  font: 14px/20px Roboto, Arial, sans-serif;
+}
+
+.debloat-history[data-tall] div {
+  flex-direction: column;
+  gap: 6px;
+  width: 64px;
+  height: 74px;
+  border-radius: 10px;
+}
+
+.debloat-history[data-tall] span {
+  display: block;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+/* Wide bar: icon, then name. */
+@container (min-width: 120px) {
+  .debloat-history div {
+    justify-content: flex-start;
+    gap: 24px;
+    width: calc(100% - 24px);
+    margin: 0 12px;
+    padding: 0 12px;
+    border-radius: 10px;
+  }
+
+  .debloat-history span {
+    display: block;
+  }
 }
 
 /* --- Comments: below the video, in the side panel, full screen button, mobile site --- */

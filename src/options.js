@@ -21,9 +21,10 @@ const DEBLOAT_SITES = {
     options: [
       { key: 'shorts', label: 'Masquer tous les Shorts' },
       { key: 'yt-topbar', label: 'Barre du haut : sans micro, Créer ni notifications' },
+      { key: 'yt-sidebar', label: 'Barre de gauche : seulement Accueil, Historique et Abonnements' },
       { key: 'yt-actions', label: 'Sous la vidéo : seulement Partager, sans les autres boutons' },
       { key: 'yt-description', label: 'Masquer la description des vidéos' },
-      { key: 'yt-chips', label: 'Masquer les filtres des vidéos suggérées' },
+      { key: 'yt-chips', label: 'Masquer les catégories : accueil et vidéos suggérées' },
       { key: 'yt-comments', label: 'Masquer les commentaires' },
     ],
   },

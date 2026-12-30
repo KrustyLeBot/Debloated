@@ -20,6 +20,71 @@
     }
   }
 
+  // --- Left bar ---
+  // YouTube has several (narrow, wide, old and new) with different elements, so they
+  // are recognised by their links: a bar is what holds both "You" and the front page.
+  const YOU = ['[href="/feed/you"]', '[aria-label="Vous"]', '[aria-label="You"]', '[title="Vous"]', '[title="You"]']
+    .map((mark) => `a${mark}`).join();
+  const HOME = 'a[href="/"]';
+  const KEPT = `${HOME}, a[href="/feed/subscriptions"]`;
+  const NOT_A_BAR = 'body, ytd-app, ytd-masthead, ytd-page-manager, ytd-popup-container';
+
+  // The entry of the bar that holds this "You" link, or null if it is elsewhere.
+  function barEntry(link) {
+    for (let entry = link; entry.parentElement; entry = entry.parentElement) {
+      if (entry.parentElement.matches(NOT_A_BAR)) return null;
+      if (entry.parentElement.querySelector(HOME)) return entry;
+    }
+    return null;
+  }
+
+  function historyLink() {
+    const link = document.createElement('a');
+    link.className = 'debloat-history';
+    link.href = '/feed/history';
+    link.title = 'Historique';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', 'M3.5 4v5h5M4 8.7A9 9 0 1 1 3 12M12 7v5.3l3.5 2');
+    svg.append(path);
+    const label = document.createElement('span');
+    label.textContent = 'Historique';
+    const row = document.createElement('div');
+    row.append(svg, label);
+    link.append(row);
+    // YouTube's own link changes page without reloading. Ours reloads.
+    link.addEventListener('click', (event) => {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const own = document.querySelector('ytd-guide-renderer a[href="/feed/history"]:not(.debloat-history)');
+      if (!own) return;
+      event.preventDefault();
+      own.click();
+    });
+    return link;
+  }
+
+  function tidyBars() {
+    for (const you of document.querySelectorAll(YOU)) {
+      const entry = barEntry(you);
+      if (!entry) continue;
+      const bar = entry.parentElement;
+      let history = bar.querySelector(':scope > .debloat-history');
+      if (!history) history = historyLink();
+      if (history.nextElementSibling !== entry) entry.before(history);
+      history.toggleAttribute('data-active', location.pathname === '/feed/history');
+      // The older narrow bar has its labels under the icons.
+      const home = [...bar.children].find((child) => child.querySelector(HOME));
+      history.toggleAttribute('data-tall', home.offsetHeight > 60 && home.offsetWidth < 120);
+      for (const child of bar.children) {
+        if (child === history) continue;
+        const extra = !child.querySelector(KEPT) && !child.matches('tp-yt-iron-dropdown')
+          && Boolean(child.querySelector('a, button, tp-yt-paper-item, [role="button"]'));
+        if (extra !== child.hasAttribute('data-debloat-extra')) child.toggleAttribute('data-debloat-extra', extra);
+      }
+    }
+  }
+
   function isPlayer() {
     return /^\/shorts(\/|$)/.test(location.pathname);
   }
@@ -27,6 +92,7 @@
   function update() {
     root.dataset.debloat = Object.keys(DEFAULTS).filter((key) => settings[key]).join(' ');
     root.dataset.debloatPage = isPlayer() ? 'shorts' : 'other';
+    if (settings['yt-sidebar']) tidyBars();
     if (!settings.shorts) return;
     const escape = shortsEscape(location.pathname);
     if (escape && ready && !leaving) {
