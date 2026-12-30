@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Debloated",
   "version": "1.0.0",
-  "description": "Les sites réduits à l'essentiel. Twitch : un streamer, sa vidéo, ses diffusions. YouTube : plus aucun Short.",
+  "description": "Les sites réduits à l'essentiel. Twitch : un streamer, sa vidéo, ses diffusions. YouTube : les vidéos, sans Shorts ni commentaires.",
   "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
   "permissions": ["storage", "https://gql.twitch.tv/*"],
   "content_scripts": [

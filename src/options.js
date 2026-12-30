@@ -20,6 +20,11 @@ const DEBLOAT_SITES = {
     name: 'YouTube',
     options: [
       { key: 'shorts', label: 'Masquer tous les Shorts' },
+      { key: 'yt-topbar', label: 'Barre du haut : sans micro, Créer ni notifications' },
+      { key: 'yt-actions', label: 'Sous la vidéo : seulement Partager, sans les autres boutons' },
+      { key: 'yt-description', label: 'Masquer la description des vidéos' },
+      { key: 'yt-chips', label: 'Masquer les filtres des vidéos suggérées' },
+      { key: 'yt-comments', label: 'Masquer les commentaires' },
     ],
   },
 };

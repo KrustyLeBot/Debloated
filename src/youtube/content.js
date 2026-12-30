@@ -25,7 +25,7 @@
   }
 
   function update() {
-    root.dataset.debloat = settings.shorts ? 'shorts' : '';
+    root.dataset.debloat = Object.keys(DEFAULTS).filter((key) => settings[key]).join(' ');
     root.dataset.debloatPage = isPlayer() ? 'shorts' : 'other';
     if (!settings.shorts) return;
     const escape = shortsEscape(location.pathname);
@@ -91,8 +91,10 @@
   observer.observe(root, { childList: true, subtree: true });
 
   browser.storage.onChanged.addListener((changes) => {
-    if (stopped || !changes.shorts) return;
-    settings.shorts = changes.shorts.newValue ?? DEFAULTS.shorts;
+    if (stopped) return;
+    for (const key of Object.keys(DEFAULTS)) {
+      if (changes[key]) settings[key] = changes[key].newValue ?? DEFAULTS[key];
+    }
     update();
   });
 

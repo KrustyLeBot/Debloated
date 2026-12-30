@@ -56,3 +56,50 @@
 [data-debloat~="shorts"][data-debloat-page="shorts"] body {
   visibility: hidden !important;
 }
+
+/* --- Top bar: no microphone, "Create" or notifications ---
+   "Create" has no name of its own. It sits right before the bell; "Sign in" is the
+   same element, so the position matters. */
+[data-debloat~="yt-topbar"] ytd-masthead :is(
+  #voice-search-button,
+  #buttons > ytd-button-renderer:has(+ ytd-notification-topbar-button-renderer),
+  ytd-notification-topbar-button-renderer
+) {
+  display: none !important;
+}
+
+/* --- Below the video: "Share" only ---
+   "Share" is known by its label, in French and English. In another language the
+   buttons that have a name of their own are still hidden. */
+[data-debloat~="yt-actions"] ytd-watch-metadata ytd-menu-renderer :is(
+  segmented-like-dislike-button-view-model,
+  #flexible-item-buttons > :not(:has(button:is([aria-label="Partager"], [aria-label="Share"]))),
+  #button-shape
+),
+[data-debloat~="yt-actions"] ytd-watch-metadata ytd-menu-renderer:has(button:is([aria-label="Partager"], [aria-label="Share"]))
+  #top-level-buttons-computed > :not(:has(button:is([aria-label="Partager"], [aria-label="Share"]))) {
+  display: none !important;
+}
+
+/* --- Description, in the page and in the side panel --- */
+[data-debloat~="yt-description"] :is(
+  ytd-watch-metadata #description,
+  ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"]
+) {
+  display: none !important;
+}
+
+/* --- Filters above the suggested videos --- */
+[data-debloat~="yt-chips"] #related :is(yt-related-chip-cloud-renderer, yt-chip-cloud-renderer) {
+  display: none !important;
+}
+
+/* --- Comments: below the video, in the side panel, full screen button, mobile site --- */
+[data-debloat~="yt-comments"] :is(
+  ytd-comments,
+  ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"],
+  yt-player-quick-action-buttons > toggle-button-view-model:has(button:is([aria-label="Commentaires"], [aria-label="Comments"])),
+  ytm-slim-video-metadata-section-renderer + ytm-item-section-renderer
+) {
+  display: none !important;
+}

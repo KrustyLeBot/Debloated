@@ -13,6 +13,15 @@ No Short is ever shown, on the desktop and mobile sites:
 - a link that opens a Short directly leads to the front page instead, and links to
   Shorts inside YouTube do nothing.
 
+On the desktop site, only the useful parts of the page are kept:
+
+- the top bar loses the microphone, "Create" and the notifications;
+- "Share" is the only button left below a video, next to "Subscribe";
+- the description (with the views and the date), the filters above the suggested videos
+  and the comments are hidden. Comments are hidden on the mobile site too.
+
+Each of these has its own switch in the extension's popup.
+
 ## Twitch
 
 - reduces the top bar to the logo, the streamer (with "Subscribe") and the search box;
