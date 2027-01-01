@@ -90,18 +90,18 @@
   display: none !important;
 }
 
-/* What content.js keeps of it on a live stream: viewers and duration. */
-.debloat-live-facts {
+/* What content.js keeps of it: date and views, or viewers and duration of a live. */
+.debloat-facts {
   margin-top: 12px;
   color: #0f0f0f;
   font: 500 14px/20px Roboto, Arial, sans-serif;
 }
 
-html[dark] .debloat-live-facts {
+html[dark] .debloat-facts {
   color: #f1f1f1;
 }
 
-.debloat-live-facts::before {
+.debloat-facts[data-live]::before {
   display: inline-block;
   width: 8px;
   height: 8px;
