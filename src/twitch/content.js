@@ -39,6 +39,9 @@
         owner { displayName profileImageURL(width: 70) } } } } } }`,
     live: `query($login: String!) { user(login: $login) { stream { id title viewersCount createdAt } } }`,
     followed: `query($logins: [String!]!) { users(logins: $logins) { ${FOLLOWED} } }`,
+    // "self" is null without an account; "follower" is null for a channel that is not followed.
+    followState: `query($logins: [String!]!) { users(logins: $logins) {
+      login self { follower { followedAt } } } }`,
     account: 'query { currentUser { login } }',
     // Twitch answers "service error" to a list of follows asked without an order.
     followsOfUser: `query($login: String!, $first: Int!, $after: Cursor) { user(login: $login) {
@@ -63,6 +66,8 @@
     error: '', // Why no source gave the channels, shown on the page.
     columnRead: false, // Twitch's own column gave channels.
     partial: false, // The full list was refused: the left column completes it.
+    unfollowed: new Set(), // Known channels that the account does not follow any more.
+    checkError: '', // Why the known channels could not be checked, shown on the page.
   };
   let expandClicks = 0;
   let wideWindow = null; // { until, restore } once the window was announced as wide.
@@ -361,6 +366,7 @@
     // The left column gets a moment to make up for a refused request.
     let note = followed.error && Date.now() > ERROR_FROM && `Liste de tes chaînes suivies incomplète (${followed.error}).`;
     if (!note && !followed.users.length) note = 'Chargement…';
+    if (!note && followed.checkError) note = `Chaînes plus suivies non retirées (${followed.checkError}).`;
     const notes = note ? [el('p', 'debloat-status', note)] : [];
     if (view.live) { // Home page: "Regarder la suite" sits between the two.
       const nobody = followed.users.length ? 'Aucune de tes chaînes n’est en live.' : note;
@@ -440,7 +446,8 @@
   }
 
   function addLogins(logins) {
-    const all = [...new Set([...followed.logins, ...logins])].slice(0, MAX_FOLLOWED);
+    const all = [...new Set([...followed.logins, ...logins])]
+      .filter((login) => !followed.unfollowed.has(login)).slice(0, MAX_FOLLOWED);
     if (all.length > followed.logins.length) followed.dirty = true;
     followed.logins = all;
   }
@@ -449,7 +456,10 @@
   async function loadFollowedDetails() {
     const { logins } = followed;
     followed.dirty = false;
-    if (!logins.length) return;
+    if (!logins.length) {
+      followed.users = [];
+      return;
+    }
     const batches = [];
     for (let i = 0; i < logins.length; i += FOLLOWED_PAGE) {
       batches.push(query('followed', { logins: logins.slice(i, i + FOLLOWED_PAGE) }));
@@ -462,6 +472,29 @@
     renderFollowed();
   }
 
+  // The live query and the left column may miss channels, so they only ever add
+  // some. Twitch is asked about each known channel to remove the unfollowed ones.
+  async function removeUnfollowed(token) {
+    const logins = [...new Set([...followed.logins, ...followed.unfollowed])];
+    const batches = [];
+    for (let i = 0; i < logins.length; i += FOLLOWED_PAGE) {
+      batches.push(query('followState', { logins: logins.slice(i, i + FOLLOWED_PAGE) }, token));
+    }
+    followed.checkError = '';
+    for (const { status, value, reason } of await Promise.allSettled(batches)) {
+      const users = (value?.users || []).filter(Boolean);
+      // After an error, a missing answer does not mean that the channel is not followed.
+      const problem = status === 'rejected' ? reason.message
+        : value.problem || (users.some((user) => !user.self) && 'compte non reconnu');
+      if (problem) followed.checkError = problem;
+      for (const { login, self } of users) {
+        if (self?.follower) followed.unfollowed.delete(login);
+        else if (!problem) followed.unfollowed.add(login);
+      }
+    }
+    addLogins([]);
+  }
+
   async function loadFollowedList(token) {
     const [full, column, live] = await Promise.allSettled(
       [followsOfAccount(token), columnOfAccount(token), liveOfAccount(token)]);
@@ -469,6 +502,8 @@
     followed.partial = full.status === 'rejected';
     if (!followed.partial) {
       followed.logins = [...new Set(full.value)];
+      followed.unfollowed.clear();
+      followed.checkError = '';
       return;
     }
     console.warn('[Debloated]', full.reason, column, live);
@@ -477,6 +512,7 @@
       followed.error = [full, column, live].filter((way) => way.reason)
         .map((way) => way.reason.message).join(' ; ');
     }
+    await removeUnfollowed(token);
   }
 
   // Under 1200 px, such as on a phone, Twitch folds its column and removes the
