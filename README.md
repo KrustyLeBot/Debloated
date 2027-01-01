@@ -19,7 +19,8 @@ On the desktop site, only the useful parts of the page are kept:
 - the left bar keeps the front page, the history (in place of "You") and the subscriptions;
 - "Share" is the only button left below a video, next to "Subscribe";
 - the description (with the views and the date), the filters of the front page and
-  of the suggested videos, and the comments are hidden. Comments are hidden on the mobile site too.
+  of the suggested videos, and the comments are hidden. Comments are hidden on the mobile site too;
+- a live stream keeps its number of viewers and how long it has been running, below its title.
 
 Each of these has its own switch in the extension's popup.
 
@@ -27,7 +28,8 @@ Each of these has its own switch in the extension's popup.
 
 - reduces the top bar to the logo, the streamer (with "Subscribe") and the search box;
 - keeps only the video, then the streamer's recent broadcasts, live or not;
-- shows the title of the live stream, below the video and in the list of live channels;
+- shows the title of the live stream, its viewers and how long it has been running,
+  below the video and in the list of live channels;
 - shows for each broadcast its date, its length and whether you already started it;
 - moves the followed channels from the left column to the bottom of the page;
 - replaces the front page with the followed channels that are live, the videos to
@@ -68,6 +70,7 @@ Without the secrets, CI only produces an unsigned package.
 `npm test` runs the unit tests and `npm run lint` checks the built extension.
 
 - `src/options.js`: the switches of every site.
+- `src/live.js`: viewers and duration of a live stream, used by both sites.
 - `src/<site>/style.css`: what is hidden. Fix selectors here when a site changes.
 - `src/<site>/content.js`: what CSS cannot do.
 

@@ -214,6 +214,24 @@
   overflow-wrap: anywhere;
 }
 
+/* Its viewers and duration, right below. */
+#debloat-page .debloat-stream-facts:not([hidden], :empty) {
+  margin-bottom: 30px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+#debloat-page .debloat-stream-title:not([hidden], :empty):has(+ .debloat-stream-facts:not(:empty)) { margin-bottom: 6px; }
+#debloat-page :is(.debloat-stream-facts:not(:empty), .debloat-viewers)::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #ff3b30;
+  content: "";
+}
+
 /* Cards, shared by broadcasts and live channels. */
 #debloat-page .debloat-card { min-width: 0; }
 #debloat-page .debloat-thumb {
@@ -347,15 +365,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
-}
-#debloat-page .debloat-viewers::before {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: #ff3b30;
-  content: "";
 }
 #debloat-page .debloat-who {
   position: absolute;

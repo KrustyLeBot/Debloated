@@ -90,6 +90,27 @@
   display: none !important;
 }
 
+/* What content.js keeps of it on a live stream: viewers and duration. */
+.debloat-live-facts {
+  margin-top: 12px;
+  color: #0f0f0f;
+  font: 500 14px/20px Roboto, Arial, sans-serif;
+}
+
+html[dark] .debloat-live-facts {
+  color: #f1f1f1;
+}
+
+.debloat-live-facts::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #ff3b30;
+  content: "";
+}
+
 /* --- Filters above the suggested videos and on the front page --- */
 [data-debloat~="yt-chips"] :is(
   #related :is(yt-related-chip-cloud-renderer, yt-chip-cloud-renderer),

@@ -4,6 +4,7 @@
 (() => {
   const { DEFAULTS } = DEBLOAT_SITES.twitch;
   const { parsePage, formatLength, formatAge, formatViewers, watchState } = DebloatLib;
+  const { formatElapsed, liveFacts } = DebloatLive;
   const root = document.documentElement;
 
   // Public client id of the Twitch website. Requests carry no account token,
@@ -18,12 +19,13 @@
   const WIDE_WINDOW = 2560;
   const WIDE_WINDOW_MS = 20000;
 
-  const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex stream { id title }
+  const STREAMER = `login displayName profileImageURL(width: 70) primaryColorHex
+    stream { id title viewersCount createdAt }
     videos(first: ${MAX_VIDEOS + 1}, type: ARCHIVE, sort: TIME) {
       edges { node { id title status publishedAt lengthSeconds
         previewThumbnailURL(width: 440, height: 248) } } }`;
   const FOLLOWED = `login displayName profileImageURL(width: 70) lastBroadcast { startedAt }
-    stream { title viewersCount previewImageURL(width: 640, height: 360) game { displayName } }`;
+    stream { title viewersCount createdAt previewImageURL(width: 640, height: 360) game { displayName } }`;
   const LOGINS = 'pageInfo { hasNextPage } edges { cursor node { login } }';
   const QUERIES = {
     channel: `query($key: String!) { user(login: $key) { ${STREAMER} } }`,
@@ -35,7 +37,7 @@
       edges { history { position } node { id title status publishedAt lengthSeconds
         previewThumbnailURL(width: 440, height: 248)
         owner { displayName profileImageURL(width: 70) } } } } } }`,
-    live: `query($login: String!) { user(login: $login) { stream { id title } } }`,
+    live: `query($login: String!) { user(login: $login) { stream { id title viewersCount createdAt } } }`,
     followed: `query($logins: [String!]!) { users(logins: $logins) { ${FOLLOWED} } }`,
     account: 'query { currentUser { login } }',
     // Twitch answers "service error" to a list of follows asked without an order.
@@ -158,7 +160,7 @@
 
   // --- Streamer and recent broadcasts ---
 
-  function showStreamer({ header, streamTitle }, user) {
+  function showStreamer({ header, streamTitle, streamFacts }, user) {
     const subscribe = link('debloat-subscribe', `/subs/${user.login}`, "S'abonner");
     subscribe.target = '_blank'; // Keep the video playing.
     const follow = el('button', 'debloat-follow', 'Suivre');
@@ -173,22 +175,32 @@
       follow,
     );
     header.dataset.login = user.login;
-    setLive({ header, streamTitle }, user);
+    setLive({ header, streamTitle, streamFacts }, user);
   }
 
-  function setLive({ header, streamTitle }, user) {
+  // Runs at every tick, so that the duration moves on between two requests.
+  function showFacts({ streamFacts }) {
+    const { viewers, startedAt } = streamFacts.dataset;
+    const text = liveFacts(viewers ? Number(viewers) : null, startedAt);
+    if (streamFacts.textContent !== text) streamFacts.textContent = text;
+  }
+
+  function setLive({ header, streamTitle, streamFacts }, user) {
+    streamFacts.dataset.viewers = user?.stream?.viewersCount ?? '';
+    streamFacts.dataset.startedAt = user?.stream?.createdAt || '';
+    showFacts({ streamFacts });
     streamTitle.textContent = user?.stream?.title || '';
     header.classList.toggle('debloat-is-live', Boolean(user?.stream));
     header.dataset.checked = Date.now();
   }
 
   // A stream can start or end while the page stays open.
-  async function refreshLive({ header, streamTitle }) {
+  async function refreshLive({ header, streamTitle, streamFacts }) {
     const { login, checked } = header.dataset;
     if (!login || document.hidden || Date.now() - checked < REFRESH_MS) return;
     header.dataset.checked = Date.now();
     try {
-      setLive({ header, streamTitle }, (await query('live', { login })).user);
+      setLive({ header, streamTitle, streamFacts }, (await query('live', { login })).user);
     } catch (error) {
       console.warn('[Debloated]', error);
     }
@@ -199,7 +211,7 @@
     return document.querySelector('.channel-info-content [data-a-target="follow-button"]');
   }
 
-  async function loadStreamer(page, { header, streamTitle, broadcasts }) {
+  async function loadStreamer(page, { header, streamTitle, streamFacts, broadcasts }) {
     const title = el('div', 'debloat-heading', el('h2', '', 'Diffusions récentes'));
     const status = el('p', 'debloat-status', 'Chargement…');
     broadcasts.replaceChildren(title, status);
@@ -207,7 +219,7 @@
       const data = await query(page.type, { key: page.login || page.id });
       const user = page.type === 'channel' ? data.user : data.video?.owner;
       if (!user) throw new Error('chaîne introuvable');
-      showStreamer({ header, streamTitle }, user);
+      showStreamer({ header, streamTitle, streamFacts }, user);
       // The streamer's own colour tints the page.
       if (/^[\da-f]{6}$/i.test(user.primaryColorHex || '')) {
         root.style.setProperty('--debloat-accent', `#${user.primaryColorHex}`);
@@ -335,7 +347,8 @@
     const offline = followed.users.filter((u) => !u.stream);
     const cards = live.map(({ login, displayName, profileImageURL, stream }) => link('debloat-card', `/${login}`,
       thumbnail(stream.previewImageURL,
-        el('span', 'debloat-viewers', formatViewers(stream.viewersCount || 0)),
+        el('span', 'debloat-viewers',
+          [formatViewers(stream.viewersCount || 0), formatElapsed(stream.createdAt)].filter(Boolean).join(' · ')),
         el('div', 'debloat-who', image(profileImageURL),
           el('div', '', el('strong', '', displayName), el('span', '', stream.game?.displayName || '')))),
       el('div', 'debloat-title', stream.title || '')));
@@ -578,9 +591,11 @@
     const following = el('section');
     const streamTitle = el('p', 'debloat-stream-title');
     streamTitle.hidden = page.type !== 'channel'; // Not above a past broadcast.
-    const body = el('div', '', streamTitle, broadcasts, following);
+    const streamFacts = el('p', 'debloat-stream-facts');
+    streamFacts.hidden = streamTitle.hidden;
+    const body = el('div', '', streamTitle, streamFacts, broadcasts, following);
     body.id = 'debloat-page';
-    view = { header, body, streamTitle, broadcasts, following };
+    view = { header, body, streamTitle, streamFacts, broadcasts, following };
     loadStreamer(page, view);
     if (options.following) renderFollowed();
   }
@@ -653,6 +668,7 @@
     const follow = view.header.querySelector('.debloat-follow');
     if (follow) follow.hidden = !nativeFollowButton();
     refreshLive(view);
+    showFacts(view);
     if (options.following) updateFollowed();
     else view.following.replaceChildren();
   }

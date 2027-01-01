@@ -9,13 +9,13 @@
     {
       "matches": ["https://www.twitch.tv/*"],
       "css": ["twitch/style.css"],
-      "js": ["options.js", "twitch/lib.js", "twitch/content.js"],
+      "js": ["options.js", "live.js", "twitch/lib.js", "twitch/content.js"],
       "run_at": "document_start"
     },
     {
       "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
       "css": ["youtube/style.css"],
-      "js": ["options.js", "youtube/lib.js", "youtube/content.js"],
+      "js": ["options.js", "live.js", "youtube/lib.js", "youtube/content.js"],
       "run_at": "document_start"
     }
   ],

@@ -2,7 +2,8 @@
 // recognise and leaves the pages that are made of Shorts.
 (() => {
   const { DEFAULTS } = DEBLOAT_SITES.youtube;
-  const { shortsEscape, isShortsLabel } = DebloatYouTube;
+  const { shortsEscape, isShortsLabel, parseCount } = DebloatYouTube;
+  const { liveFacts } = DebloatLive;
   const root = document.documentElement;
   const LABELLED = 'yt-chip-cloud-chip-renderer, ytm-chip-cloud-chip-renderer, yt-tab-shape';
 
@@ -85,6 +86,51 @@
     }
   }
 
+  // --- Viewers and duration of a live stream ---
+  // YouTube shows them in the description, which is hidden. The start comes from the
+  // player, as the page only gives a day or a rounded age, in the user's language.
+  let liveStart = { id: null, at: '' };
+
+  // { id, startedAt } of the stream being played, or null for anything else.
+  function currentLive() {
+    try {
+      const player = document.querySelector('#movie_player')?.wrappedJSObject;
+      const { video_id: id, isLive } = player.getVideoData();
+      if (!id || !isLive) return null;
+      if (liveStart.id !== id || !liveStart.at) {
+        const response = player.getPlayerResponse();
+        const same = response?.videoDetails?.videoId === id;
+        const details = same && response.microformat?.playerMicroformatRenderer?.liveBroadcastDetails;
+        liveStart = { id, at: String(details?.startTimestamp || '') };
+      }
+      return { id, startedAt: liveStart.at };
+    } catch { // No player yet, or YouTube changed it.
+      return null;
+    }
+  }
+
+  function showLiveFacts() {
+    const page = document.querySelector('ytd-watch-metadata');
+    let line = document.querySelector('.debloat-live-facts');
+    const live = page && settings['yt-description'] ? currentLive() : null;
+    // After a change of video, the page shows the previous one for a moment.
+    const shown = page?.getAttribute('video-id');
+    const count = live && (!shown || shown === live.id)
+      ? parseCount(page.querySelector('ytd-watch-info-text #view-count')?.getAttribute('aria-label')) : null;
+    const text = live ? liveFacts(count, live.startedAt) : '';
+    const above = page?.querySelector('#top-row');
+    if (!text || !above) {
+      line?.remove();
+      return;
+    }
+    if (!line) {
+      line = document.createElement('div');
+      line.className = 'debloat-live-facts';
+    }
+    if (line.textContent !== text) line.textContent = text;
+    if (above.nextElementSibling !== line) above.after(line);
+  }
+
   function isPlayer() {
     return /^\/shorts(\/|$)/.test(location.pathname);
   }
@@ -143,6 +189,8 @@
   document.dispatchEvent(new Event(TAKEOVER));
   document.addEventListener(TAKEOVER, () => {
     stopped = true;
+    clearInterval(liveTimer);
+    document.querySelector('.debloat-live-facts')?.remove();
     observer.disconnect();
     document.removeEventListener('play', onPlay, true);
     window.removeEventListener('click', onClick, true);
@@ -150,6 +198,7 @@
     window.removeEventListener('popstate', onNavigate);
   }, { once: true });
 
+  const liveTimer = setInterval(showLiveFacts, 1000);
   document.addEventListener('play', onPlay, true);
   window.addEventListener('click', onClick, true);
   document.addEventListener('yt-navigate-start', onNavigate);
