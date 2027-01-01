@@ -11,7 +11,7 @@ const DEBLOAT_SITES = {
       { key: 'following', label: 'Chaînes suivies en bas de page, sans colonne de gauche' },
       { key: 'home', label: 'Accueil : lives suivis, regarder la suite, chaînes hors ligne' },
       { key: 'progress', label: 'Lire ma progression et mes suivis avec mon compte Twitch' },
-      { key: 'chat', label: 'Masquer le chat' },
+      { key: 'chat', label: 'Masquer le chat, avec un bouton en haut pour l’afficher' },
       { key: 'extensions', label: 'Masquer les extensions sur la vidéo' },
       { key: 'clips', label: 'Masquer les clips' },
     ],

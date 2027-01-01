@@ -28,6 +28,28 @@
   width: 100% !important;
 }
 
+/* Shown with our button: Twitch's own arrow would make a second one. */
+#debloat-chat { display: none; }
+#debloat-chat:not([hidden]) {
+  display: block;
+  visibility: visible;
+  flex: none;
+  align-self: center;
+  height: 32px;
+  margin-left: 8px;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--color-text-base, #efeff1) 8%, transparent);
+  color: var(--color-text-base, #efeff1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 32px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#debloat-chat[aria-pressed="true"] { background: #9147ff; color: #fff; }
+:root:has(#debloat-chat:not([hidden])) .right-column__toggle-visibility { display: none !important; }
+
 /* --- Twitch extensions drawn over the video --- */
 [data-debloat~="extensions"] .video-player [class*="extensions-"],
 [data-debloat~="extensions"] .video-player .extension-view__iframe {

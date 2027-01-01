@@ -70,10 +70,13 @@
     checkError: '', // Why the known channels could not be checked, shown on the page.
   };
   let expandClicks = 0;
+  let chatShown = false; // The chat button, for this tab until it is reloaded.
+  let chatExpandClicks = 0;
   let wideWindow = null; // { until, restore } once the window was announced as wide.
 
   function publish(page) {
-    root.dataset.debloat = Object.keys(options).filter((k) => options[k]).join(' ');
+    const active = Object.keys(options).filter((k) => options[k] && !(k === 'chat' && chatShown));
+    root.dataset.debloat = active.join(' ');
     root.dataset.debloatPage = page ? page.type : 'other';
   }
 
@@ -671,6 +674,37 @@
   powerSwitch.setAttribute('aria-label', 'Debloated sur Twitch');
   powerSwitch.addEventListener('click', () => browser.storage.local.set({ enabled: !settings.enabled }));
 
+  // --- Chat button, next to the switch ---
+
+  const chatButton = el('button', '', 'Chat');
+  chatButton.id = 'debloat-chat';
+  chatButton.type = 'button';
+  chatButton.addEventListener('click', () => {
+    chatShown = !chatShown;
+    chatExpandClicks = 0;
+    tick();
+  });
+
+  // Twitch folds the chat by itself in a narrow window, and remembers when it
+  // was folded by hand: our button has to show it in both cases.
+  function expandChat() {
+    if (!document.querySelector('.right-column')) return;
+    if (!document.querySelector('.right-column--collapsed')) {
+      chatExpandClicks = 0;
+    } else if (chatExpandClicks < 4) {
+      chatExpandClicks += 1;
+      document.querySelector('.right-column__toggle-visibility button, [data-a-target="right-column__toggle-collapse-btn"]')?.click();
+    }
+  }
+
+  function updateChat(page) {
+    // Without the "hide the chat" option, Twitch's own button does the job.
+    chatButton.hidden = !options.chat || !['channel', 'video'].includes(page?.type);
+    chatButton.setAttribute('aria-pressed', chatShown);
+    chatButton.title = chatShown ? 'Masquer le chat' : 'Afficher le chat';
+    if (!chatButton.hidden && chatShown) expandChat();
+  }
+
   function applySettings() {
     options = settings.enabled
       ? settings
@@ -683,8 +717,10 @@
   // compare the page with what we want at a slow, cheap pace.
   function tick() {
     keepLast(document.querySelector('.top-nav__menu > div:last-child'), powerSwitch);
+    if (powerSwitch.isConnected && powerSwitch.previousElementSibling !== chatButton) powerSwitch.before(chatButton);
     const page = parsePage(location.pathname);
     publish(page);
+    updateChat(page);
     const key = page && options[page.type === 'home' ? 'home' : 'page']
       ? `${page.type}:${page.login || page.id || ''}` : null;
     if (key !== pageKey) {
@@ -723,13 +759,14 @@
     clearInterval(timer);
     removeView();
     powerSwitch.remove();
+    chatButton.remove();
     document.removeEventListener('play', onPlay, true);
     window.removeEventListener('keydown', blockClipShortcut, true);
   }
 
   document.dispatchEvent(new Event(TAKEOVER));
   document.addEventListener(TAKEOVER, stop, { once: true });
-  for (const leftover of document.querySelectorAll('#debloat-streamer, #debloat-page, #debloat-switch')) leftover.remove();
+  for (const leftover of document.querySelectorAll('#debloat-streamer, #debloat-page, #debloat-switch, #debloat-chat')) leftover.remove();
 
   // Alt+X opens the clip editor even when its button is hidden.
   function blockClipShortcut(event) {

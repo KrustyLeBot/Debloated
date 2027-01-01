@@ -35,7 +35,9 @@ Each of these has its own switch in the extension's popup.
 - moves the followed channels from the left column to the bottom of the page;
 - replaces the front page with the followed channels that are live, the videos to
   resume, then the followed channels that are offline;
-- hides the chat, the Twitch extensions drawn over the video and the clip features.
+- hides the chat, the Twitch extensions drawn over the video and the clip features;
+- adds a "Chat" button to the top bar that shows the chat until it is pressed again or
+  the tab is reloaded.
 
 A switch at the right of Twitch's top bar turns the Twitch part off and back on. The
 watch progress and the followed channels are read from your Twitch account with the
